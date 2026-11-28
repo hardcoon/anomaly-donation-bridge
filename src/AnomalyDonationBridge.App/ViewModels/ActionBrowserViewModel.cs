@@ -279,6 +279,13 @@ public sealed class ActionBrowserViewModel : ObservableObject
         PreferencesChanged?.Invoke();
     }
 
+    internal void ExpandPriceGroup(string key)
+    {
+        _expandedPriceGroups[key] = true;
+        if (_groupEntries.TryGetValue(key, out var entry) && entry.Group is { } group)
+            group.IsExpanded = true;
+    }
+
     public IReadOnlyList<ActionDefinition> BuildExportActions()
     {
         if (!_groupEqualPrices) return _actions.Select(action => action.Model).ToList();

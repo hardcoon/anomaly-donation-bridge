@@ -889,6 +889,20 @@
         <DataTemplate x:Key="PdaActionCardContentTemplate" DataType="{x:Type vm:ActionViewModel}">
             <StackPanel Margin="14,12,14,10">
                 <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="⠿" FontSize="15" Margin="0,0,6,0"
+                               VerticalAlignment="Center" Cursor="SizeAll" Foreground="{DynamicResource MutedBrush}"
+                               ToolTip="Перетащите карточку на шаблон или группу с нужной ценой">
+                        <TextBlock.Style><Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsPreset}" Value="False" />
+                                    <Condition Binding="{Binding IsSequenceStep}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger></Style.Triggers>
+                        </Style></TextBlock.Style>
+                    </TextBlock>
                     <Border DockPanel.Dock="Left" Background="{DynamicResource TriggerChipBrush}" Padding="5,3" Margin="0,0,10,0"
                             VerticalAlignment="Top" Visibility="{Binding IsPreset, Converter={StaticResource InverseBooleanConverter}}">
                         <TextBlock Text="{Binding VisualDisplayOrdinalLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12" FontFamily="Consolas" />
@@ -898,7 +912,14 @@
                             Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}"
                             Command="{Binding DataContext.RenameUserPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                             CommandParameter="{Binding}" />
-                    <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPreset}" Value="False">
+                                <Setter Property="Cursor" Value="SizeAll" />
+                                <Setter Property="ToolTip" Value="Перетащите карточку на шаблон или группу с нужной ценой" />
+                            </DataTrigger>
+                        </Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                 </DockPanel>
                 <local:TemplateDescriptionTextBlock Description="{Binding Description}" HandlerId="{Binding HandlerId}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,5,0,0"
                            Visibility="{Binding DataContext.ShowTemplateDescriptions, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
@@ -980,7 +1001,7 @@
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="ActiveActionCardTemplateV2" DataType="{x:Type vm:ActionViewModel}">
-            <Border Style="{StaticResource ActionRowCardStyle}">
+            <Border Style="{StaticResource ActionRowCardStyle}" local:ActivePriceDrag.IsTarget="True">
                 <Border BorderBrush="{DynamicResource ActionRowMarkerBrush}" BorderThickness="3,0,0,0">
                     <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PdaActionCardContentTemplate}" />
                 </Border>
@@ -988,6 +1009,7 @@
         </DataTemplate>
         <DataTemplate x:Key="SequenceHandleTemplate">
             <Border Background="Transparent" Cursor="SizeAll" MinHeight="28" Padding="3,0"
+                    local:ActivePriceDrag.IsSequenceHandle="True"
                     PreviewMouseLeftButtonDown="SequenceHandle_MouseDown" PreviewMouseMove="SequenceHandle_MouseMove"
                     PreviewMouseLeftButtonUp="SequenceHandle_MouseUp" LostMouseCapture="SequenceHandle_LostCapture"
                     ToolTip="Зажмите и перетащите, чтобы изменить порядок шагов" AutomationProperties.Name="Переместить шаг">
@@ -1079,7 +1101,8 @@
             </Border>
         </DataTemplate>
         <DataTemplate x:Key="CompactActiveActionRowTemplate" DataType="{x:Type vm:ActionViewModel}">
-            <Border Style="{StaticResource ActionRowCardStyle}" Margin="0,0,0,2" MinHeight="38">
+            <Border Style="{StaticResource ActionRowCardStyle}" Margin="0,0,0,2" MinHeight="38"
+                    local:ActivePriceDrag.IsTarget="True">
                 <Border BorderBrush="{DynamicResource ActionRowMarkerBrush}" BorderThickness="3,0,0,0" Padding="8,3,4,3">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition><ColumnDefinition.Style><Style TargetType="ColumnDefinition"><Setter Property="Width" Value="54" /><Style.Triggers><DataTrigger Binding="{Binding IsSequenceStep}" Value="True"><Setter Property="Width" Value="0" /></DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition><ColumnDefinition Width="2*" MinWidth="100" /><ColumnDefinition Width="2*" MinWidth="80" /><ColumnDefinition Width="2*" MinWidth="150" MaxWidth="360" /></Grid.ColumnDefinitions>
@@ -1089,7 +1112,7 @@
                         </Border>
                         <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0"
-                                   ToolTip="{Binding Description}" />
+                                   ToolTip="{Binding Description}" Cursor="SizeAll" />
                         <ItemsControl Grid.Column="2" ItemsSource="{Binding Triggers}" Margin="0,0,8,0"
                                       VerticalAlignment="Center" ToolTip="Все назначенные суммы">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1241,7 +1264,7 @@
                 <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <Grid Margin="15,8,8,8">
+                        <Grid Margin="15,8,8,8" Background="Transparent" local:ActivePriceDrag.IsTarget="True">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -1321,6 +1344,7 @@
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <Grid Margin="8,4,4,4" Background="Transparent" Cursor="Hand" Focusable="True"
+                              local:ActivePriceDrag.IsTarget="True"
                               MouseLeftButtonUp="PriceGroupHeader_MouseLeftButtonUp"
                               KeyDown="PriceGroupHeader_KeyDown"
                               AutomationProperties.Name="Развернуть или скрыть группу шаблонов">
@@ -1602,14 +1626,19 @@
                             <Border Grid.Row="3" Background="{TemplateBinding Background}">
                                 <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}" />
                             </Border>
-                            <TextBlock Grid.Row="4" Text="{Binding Notice}" Foreground="{DynamicResource AccentForegroundBrush}" FontSize="11"
-                                       Margin="0,4,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" VerticalAlignment="Center">
-                                <TextBlock.Style><Style TargetType="TextBlock">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Notice}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                    </Style.Triggers>
-                                </Style></TextBlock.Style>
-                            </TextBlock>
+                            <DockPanel Grid.Row="4">
+                                <Button DockPanel.Dock="Right" Content="Отменить перенос" Margin="8,4,0,0" Padding="6,2" MinHeight="24"
+                                        Style="{StaticResource GhostButtonStyle}" Command="{Binding UndoActivePriceMoveCommand}"
+                                        Visibility="{Binding ShowActivePriceMoveUndo, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+                                <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource AccentForegroundBrush}" FontSize="11"
+                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" VerticalAlignment="Center">
+                                    <TextBlock.Style><Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Notice}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style></TextBlock.Style>
+                                </TextBlock>
+                            </DockPanel>
                         </Grid>
                     </Grid>
                 </ControlTemplate>
@@ -1632,7 +1661,8 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <ContentPresenter Content="{Binding ActiveBrowser}" ContentTemplate="{StaticResource CategoryTabsTemplate}" Margin="0,0,0,6" />
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      local:ActivePriceDrag.IsEnabled="True">
                             <ItemsControl x:Name="ActiveActionsList" ItemsSource="{Binding ActiveBrowser.VisibleEntries, Mode=OneWay}"
                                           HorizontalAlignment="Stretch" Margin="0,0,4,2" AlternationCount="2">
                                 <ItemsControl.Style>

@@ -879,6 +879,15 @@ internal static class Program
         Equal("№1 Создать кольцо аномалий: 372 RUB, от 500 RUB" + Environment.NewLine,
             ActivePresetTextExporter.Build([mixedPrices]),
             "stream export uses a colon, comma-separated prices and words for thresholds");
+        Equal("№1 372 RUB, от 500 RUB: Создать кольцо аномалий" + Environment.NewLine,
+            ActivePresetTextExporter.Build([mixedPrices], amountFirst: true),
+            "amount-first export preserves numbering and the full price list");
+        Equal("372 RUB, от 500 RUB: Создать кольцо аномалий" + Environment.NewLine,
+            ActivePresetTextExporter.Build([mixedPrices], amountFirst: true, numberRows: false),
+            "amount-first export can omit the row prefix");
+        Equal("Создать кольцо аномалий: 372 RUB, от 500 RUB" + Environment.NewLine,
+            ActivePresetTextExporter.Build([mixedPrices], numberRows: false),
+            "name-first export can omit the row prefix");
         Equal("№1 Любое случайное событие из интерактива: 665 RUB" + Environment.NewLine,
             ActivePresetTextExporter.Build([Action("Любое случайное событие из интерактива =", (665m, "RUB"))]),
             "stream export removes trailing equals decoration from the displayed title");

@@ -104,12 +104,14 @@
             </Style.Triggers>
         </Style>
         <DataTemplate x:Key="SmallActionRow" DataType="{x:Type vm:ActionViewModel}">
-            <Border Tag="SequenceStepRow" AllowDrop="True" Loaded="ActionRow_Loaded" Background="Transparent">
+            <Border Tag="SequenceStepRow" AllowDrop="True" Loaded="ActionRow_Loaded" Background="Transparent"
+                    local:ActivePriceDrag.IsTarget="True">
                 <Border Style="{StaticResource CompactActionSurfaceStyle}" Margin="0,0,0,6" Padding="9,8">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <Grid x:Name="OrdinalHandle" Grid.RowSpan="2" VerticalAlignment="Top" Background="Transparent" Margin="0,2,5,0">
+                        <Grid x:Name="OrdinalHandle" Grid.RowSpan="2" VerticalAlignment="Top" Background="Transparent" Margin="0,2,5,0"
+                              local:ActivePriceDrag.IsSequenceHandle="{Binding IsSequenceStep}">
                             <TextBlock Text="{Binding VisualDisplayOrdinalLabel}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource MutedBrush}">
                                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding IsSequenceStep}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                             </TextBlock>
@@ -117,7 +119,11 @@
                                 <TextBlock Text="⠿" Foreground="{DynamicResource MutedBrush}" Margin="0,0,3,0" /><TextBlock Text="{Binding SequenceOrdinal}" Foreground="{DynamicResource AccentForegroundBrush}" FontFamily="Consolas" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Description}" />
+                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Description}">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPreset}" Value="False"><Setter Property="Cursor" Value="SizeAll" /></DataTrigger>
+                            </Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
                         <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,3,8,0">
                             <DockPanel.Style><Style TargetType="DockPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding HasTriggers}" Value="True" /><Condition Binding="{Binding IsSequenceStep}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></DockPanel.Style>
                             <Button DockPanel.Dock="Right" Content="{Binding Triggers.Count, Converter={StaticResource ExtraPrices}}" Click="ExtraPrices_Click" Style="{StaticResource CompactExtraPriceStyle}" VerticalAlignment="Top" ToolTip="Остальные условия суммы и валюты" />
@@ -142,7 +148,7 @@
         <DataTemplate x:Key="SmallGroupRow" DataType="{x:Type vm:ActivePriceGroupViewModel}">
             <Border Style="{StaticResource CompactActionSurfaceStyle}" Margin="0,0,0,6" Padding="9,8">
                 <StackPanel>
-                    <Grid>
+                    <Grid Background="Transparent" local:ActivePriceDrag.IsTarget="True">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="30" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <TextBlock Text="{Binding DisplayOrdinalLabel}" FontSize="11" FontFamily="Consolas" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
@@ -295,6 +301,7 @@
         </Grid>
         <Grid Grid.Row="4" Grid.Column="1" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
             <ItemsControl x:Name="SmallActionsList" ItemsSource="{Binding VisibleItems, ElementName=CompactRoot}" Margin="0,0,4,0" AlternationCount="2"
+                          local:ActivePriceDrag.IsEnabled="{Binding IsActiveSection, ElementName=CompactRoot}"
                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                           VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0">
                 <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter">
@@ -379,10 +386,13 @@
             </Style></ContentControl.Style>
         </ContentControl>
         <Grid Grid.Row="5" Grid.Column="1" Margin="0,4,0,0" MinHeight="14">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <TextBlock Text="{Binding Notice}" FontSize="11" Foreground="{DynamicResource AccentForegroundBrush}"
                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" VerticalAlignment="Center" />
-            <TextBlock x:Name="VersionLabel" Grid.Column="1" FontSize="11" Foreground="{DynamicResource SubtleBrush}"
+            <Button Grid.Column="1" Content="Отменить перенос" Margin="6,0,0,0" Padding="5,2" MinHeight="24"
+                    Style="{StaticResource GhostButtonStyle}" Command="{Binding UndoActivePriceMoveCommand}"
+                    Visibility="{Binding ShowActivePriceMoveUndo, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+            <TextBlock x:Name="VersionLabel" Grid.Column="2" FontSize="11" Foreground="{DynamicResource SubtleBrush}"
                        Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="{Binding ExtensionStatus}" />
         </Grid>
     </Grid>

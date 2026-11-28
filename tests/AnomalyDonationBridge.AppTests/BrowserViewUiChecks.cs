@@ -55,6 +55,26 @@ internal static class BrowserViewUiChecks
             var browsers = new[] { model.ActiveBrowser, model.UserPresetBrowser, model.PresetBrowser };
             Layout(root, 1388);
             var tabs = Find<TabControl>(root).First();
+            Check(Find<ScrollViewer>(root).Any(ActivePriceDrag.GetIsEnabled) &&
+                Find<Border>(root).Count(border => ActivePriceDrag.GetIsTarget(border) && border.DataContext is ActionViewModel) == presets.Length,
+                "Active cards are missing their price move targets.");
+            var export = new ActivePresetExportWindow(model.ActiveActions.Select(action => action.Model).ToArray(),
+                new ActivePresetExportOptions(AmountFirst: false, NumberRows: true));
+            var exportContent = (FrameworkElement)export.Content;
+            Layout(exportContent, 530);
+            var preview = (TextBox)export.FindName("PreviewText");
+            Check(preview.IsReadOnly && preview.Text.StartsWith($"№1 {model.ActiveActions[0].DisplayName}: 1 RUB", StringComparison.Ordinal),
+                "The default file format is missing from the export preview.");
+            ((RadioButton)export.FindName("AmountFirstOption")).SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            Check(preview.Text.StartsWith($"№1 1 RUB: {model.ActiveActions[0].DisplayName}", StringComparison.Ordinal) &&
+                Math.Abs(((Button)export.FindName("ExportButton")).ActualWidth - exportContent.ActualWidth) < 1,
+                "The export preview did not switch or the export button does not fill the dialog.");
+            var numberRows = (CheckBox)export.FindName("NumberRowsOption");
+            numberRows.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+            Check(preview.Text.StartsWith($"1 RUB: {model.ActiveActions[0].DisplayName}", StringComparison.Ordinal) &&
+                !preview.Text.Contains('№'), "The export preview retained numbering after unchecking it.");
+            Layout(exportContent, 530);
+            Save(exportContent, Path.Combine(outputDirectory, "active-export.png"));
             CheckTemplateSearch(window, root, model, tabs, outputDirectory);
             for (var section = 0; section < browsers.Length; section++)
             {

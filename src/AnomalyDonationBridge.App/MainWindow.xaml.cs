@@ -7,7 +7,6 @@ using System.Windows.Media;
 using AnomalyDonationBridge.App.Services;
 using AnomalyDonationBridge.App.ViewModels;
 using AnomalyDonationBridge.Core;
-using Microsoft.Win32;
 
 namespace AnomalyDonationBridge.App;
 
@@ -106,7 +105,7 @@ public partial class MainWindow : Window
             var dialog = new DonorLaunchWindow(action.DisplayName) { Owner = this };
             return AppDialogs.ShowModal(dialog) == true ? dialog.Result : null;
         };
-        viewModel.SelectActiveExportPath = SelectActiveExportPath;
+        viewModel.ShowActivePresetExport = ShowActivePresetExport;
         viewModel.ShowSettings = ShowSettingsAsync;
         viewModel.ShowPresetHotkeySettings = ShowPresetHotkeySettingsAsync;
         viewModel.SelectCatalogExclusions = SelectCatalogExclusions;
@@ -114,18 +113,10 @@ public partial class MainWindow : Window
         InitializeSections();
     }
 
-    private string? SelectActiveExportPath()
+    private ActivePresetExportSelection? ShowActivePresetExport(IReadOnlyList<ActionDefinition> actions, ActivePresetExportOptions options)
     {
-        var dialog = new SaveFileDialog
-        {
-            Title = "Экспорт активных шаблонов для стрима",
-            FileName = "donation-presets.txt",
-            DefaultExt = ".txt",
-            Filter = "Текстовый файл (*.txt)|*.txt|Все файлы (*.*)|*.*",
-            AddExtension = true,
-            OverwritePrompt = true
-        };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        var dialog = new ActivePresetExportWindow(actions, options) { Owner = this };
+        return AppDialogs.ShowModal(dialog) == true ? dialog.Selection : null;
     }
 
     private string? PromptForPresetName(string title, string initialValue)

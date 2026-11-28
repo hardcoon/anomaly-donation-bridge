@@ -1,0 +1,68 @@
+<Window x:Class="AnomalyDonationBridge.App.ActivePresetExportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AnomalyDonationBridge.App"
+        Title="Экспорт для стрима" Width="530" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="ExportOrderStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Option" Background="{DynamicResource PanelAltBrush}"
+                                BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1"
+                                CornerRadius="3" Padding="9,7" MinHeight="36">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Ellipse x:Name="Ring" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                <Ellipse x:Name="Dot" Width="7" Height="7" Fill="{DynamicResource AccentBrush}"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"
+                                         Visibility="Collapsed" />
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Option" Property="Background" Value="{DynamicResource TriggerChipBrush}" />
+                                <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="16">
+        <TextBlock Text="Порядок в строке" Margin="0,0,0,7" />
+        <UniformGrid Columns="2">
+            <RadioButton x:Name="NameFirstOption" GroupName="ExportOrder" Content="Название: сумма"
+                         Style="{StaticResource ExportOrderStyle}" Margin="0,0,3,0" Checked="Options_Changed" />
+            <RadioButton x:Name="AmountFirstOption" GroupName="ExportOrder" Content="Сумма: название"
+                         Style="{StaticResource ExportOrderStyle}" Margin="3,0,0,0" Checked="Options_Changed" />
+        </UniformGrid>
+        <CheckBox x:Name="NumberRowsOption" Content="Нумеровать строки" Margin="0,10,0,0"
+                  HorizontalAlignment="Left" Checked="Options_Changed" Unchecked="Options_Changed" />
+        <DockPanel Margin="0,14,0,7" LastChildFill="False">
+            <TextBlock x:Name="PreviewLabel" DockPanel.Dock="Left" Text="Предпросмотр TXT" />
+            <TextBlock x:Name="PreviewCount" DockPanel.Dock="Right" FontSize="11"
+                       Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBox x:Name="PreviewText" IsReadOnly="True" TextWrapping="Wrap" Padding="10,7"
+                 FontFamily="Consolas" FontSize="13" MinHeight="112" MaxHeight="166"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                 AutomationProperties.LabeledBy="{Binding ElementName=PreviewLabel}" />
+        <Button x:Name="ExportButton" local:ButtonVisual.Glyph="&#xE896;" Content="Экспортировать TXT"
+                IsDefault="True" Click="Export_Click" Style="{StaticResource PrimaryButtonStyle}"
+                HorizontalContentAlignment="Center" Margin="0,14,0,0" MinHeight="38" />
+    </StackPanel>
+</Window>

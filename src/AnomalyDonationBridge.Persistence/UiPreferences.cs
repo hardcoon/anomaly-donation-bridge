@@ -14,6 +14,8 @@ public sealed record UiPreferences
     // An explicit empty list disables automatic calculation, not manual prices.
     public List<string>? AutomaticPriceCurrencies { get; init; }
     public bool ShowTemplateDescriptions { get; init; } = true;
+    public bool ActiveExportAmountFirst { get; init; }
+    public bool ActiveExportNumberRows { get; init; } = true;
     public bool VotingSettingsPanelCollapsed { get; init; }
     public bool VotingGenerationPanelCollapsed { get; init; }
     public bool ViewerChatShowTimestamps { get; init; }

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -13,7 +12,7 @@ using AnomalyDonationBridge.ViewerChat;
 
 namespace AnomalyDonationBridge.App.ViewModels;
 
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private readonly BridgeRuntime _runtime;
     private readonly SemaphoreSlim _themeChangeGate = new(1, 1);
@@ -120,6 +119,7 @@ public sealed class MainViewModel : ObservableObject
             parameter => SortActiveByPriceAsync(string.Equals(parameter as string, "descending", StringComparison.Ordinal)),
             _ => ActiveActions.Count > 1);
         ExportActivePresetsCommand = new AsyncRelayCommand(ExportActivePresetsAsync, () => ActiveActions.Count > 0);
+        UndoActivePriceMoveCommand = new AsyncRelayCommand(UndoActivePriceMoveAsync, () => ShowActivePriceMoveUndo && !_savingActivePriceMove);
         SaveCommand = new AsyncRelayCommand(() => SaveActionsAsync());
         SaveActionCommand = new AsyncRelayCommand(parameter => SaveActionsAsync(parameter as ActionViewModel));
         RefreshCatalogCommand = new AsyncRelayCommand(
@@ -206,6 +206,7 @@ public sealed class MainViewModel : ObservableObject
             RaisePropertyChanged(nameof(ShowVotingPlayer));
             RaisePropertyChanged(nameof(TemplateSearchHint));
             RaisePropertyChanged(nameof(IsTemplateBrowserUpdating));
+            NotifyActivePriceMoveChanged();
             ScheduleTemplateSearch(debounce: false);
         }
     }
@@ -286,7 +287,6 @@ public sealed class MainViewModel : ObservableObject
     public Func<ActionViewModel, TriggerRuleViewModel?, TriggerEditorResult?>? ShowTriggerEditor { get; set; }
     public Func<string, string, string?>? PromptForPresetName { get; set; }
     public Func<ActionViewModel, DonorLaunchInput?>? PromptForDonorLaunch { get; set; }
-    public Func<string?>? SelectActiveExportPath { get; set; }
     public Func<Task>? ShowSettings { get; set; }
     public Func<int, Task>? ShowPresetHotkeySettings { get; set; }
     public Func<IReadOnlyList<CatalogEntry>, IReadOnlyList<CatalogEntry>?>? SelectCatalogExclusions { get; set; }
@@ -641,7 +641,9 @@ public sealed class MainViewModel : ObservableObject
             ThemeColor = current.ThemeColor,
             InterfaceScalePercent = current.InterfaceScalePercent,
             UseLightTheme = current.UseLightTheme,
-            AutomaticPriceCurrencies = current.AutomaticPriceCurrencies
+            AutomaticPriceCurrencies = current.AutomaticPriceCurrencies,
+            ActiveExportAmountFirst = current.ActiveExportAmountFirst,
+            ActiveExportNumberRows = current.ActiveExportNumberRows
         }); }
         catch (Exception exception) { Notice = "Не удалось запомнить вид списка: " + exception.Message; }
     }
@@ -725,6 +727,11 @@ public sealed class MainViewModel : ObservableObject
     }
     internal void RefreshFromSettings()
     {
+        if (_activePriceMoveUndo is { } undo && undo.ProfileId != _runtime.Settings.ActiveProfileId)
+        {
+            _activePriceMoveUndo = null;
+            NotifyActivePriceMoveChanged();
+        }
         _runtime.UiPreferences.ActivePriceGroupNamesByProfile.TryGetValue(
             _runtime.ActiveProfile.Id, out var activeProfileGroupNames);
         ActiveBrowser.RestorePriceGroupNames(activeProfileGroupNames);
@@ -1100,20 +1107,6 @@ public sealed class MainViewModel : ObservableObject
 
     internal void ReportGroupDelayInputError() =>
         Notice = "Задержка группы должна быть целым числом от 0 до 86 400 секунд.";
-
-    private async Task ExportActivePresetsAsync()
-    {
-        var path = SelectActiveExportPath?.Invoke();
-        if (string.IsNullOrWhiteSpace(path)) return;
-        try
-        {
-            var exportActions = ActiveBrowser.BuildExportActions();
-            var text = ActivePresetTextExporter.Build(exportActions);
-            await File.WriteAllTextAsync(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            Notice = $"Список из {exportActions.Count} строк экспортирован для стрима.";
-        }
-        catch (Exception exception) { ShowError("Не удалось экспортировать список: " + exception.Message); }
-    }
 
     private List<ActionDefinition> CloneActions() => _runtime.Settings.Actions.Select(item => item.Clone()).ToList();
 

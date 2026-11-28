@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Text;
 
 namespace AnomalyDonationBridge.Core;
 
 public static class ActivePresetTextExporter
 {
-    public static string Build(IEnumerable<ActionDefinition> actions)
+    public static string Build(IEnumerable<ActionDefinition> actions, bool amountFirst = false, bool numberRows = true)
     {
         ArgumentNullException.ThrowIfNull(actions);
         var lines = actions.Select((action, index) =>
@@ -16,8 +15,10 @@ public static class ActivePresetTextExporter
                     (trigger.Comparator == TriggerComparator.Exact ? string.Empty : "от ") +
                     $"{trigger.Amount.ToString("0.##", CultureInfo.InvariantCulture)} {trigger.Currency}")
                 .ToList();
-            return $"№{index + 1} {action.DisplayName.TrimEnd(' ', '=')}: " +
-                (prices.Count == 0 ? "цена не назначена" : string.Join(", ", prices));
+            var name = action.DisplayName.TrimEnd(' ', '=');
+            var amount = prices.Count == 0 ? "цена не назначена" : string.Join(", ", prices);
+            var line = amountFirst ? $"{amount}: {name}" : $"{name}: {amount}";
+            return numberRows ? $"№{index + 1} {line}" : line;
         });
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }

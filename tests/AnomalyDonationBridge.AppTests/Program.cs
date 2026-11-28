@@ -34,6 +34,7 @@ internal static class Program
         if (args is ["--render-price-editor", var priceOutput]) return PdaUiChecks.RunPriceEditor(priceOutput);
         if (args is ["--render-bridge-update", var updateOutput]) return PdaUiChecks.Run(updateOutput, updatedUiOnly: true);
         if (args is ["--render-browser-view", var browserOutput]) return BrowserViewUiChecks.Run(browserOutput);
+        if (args is ["--test-active-price-drag", var dragOutput]) return ActivePriceDragUiChecks.Run(dragOutput);
         if (args is ["--profile-template-search", var searchOutput]) return TemplateSearchUiChecks.Run(searchOutput);
         if (args is ["--profile-card-updates", var cardsOutput]) return CardPresentationUiChecks.Run(cardsOutput);
         if (args is ["--render-selected-random-grid", var selectedOutput]) return SelectedRandomGridUiChecks.Run(selectedOutput);
