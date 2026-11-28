@@ -127,8 +127,16 @@ local function resume()
     if not write_factor(active.applied) then release_lease();return false end
     active.running=true;active.last=clock();return true
 end
+local function speed_time_active()
+    local registry=anomaly_donation_bridge_registry
+    local speed=registry.get and registry.get("hardcoon.adb.speed_time")
+    return speed and speed.time_scale_active and speed.time_scale_active()
+end
 local function update()
     if load_pending then
+        -- The live acceleration survives all saves in this process. Keep any
+        -- saved slowdown pending until its owner releases the native factor.
+        if speed_time_active() then return end
         if not release_lease() then return end
         active=read_saved();load_pending=false
         if active then
@@ -159,7 +167,7 @@ local function can_execute(context,params)
     local percent,error_code=common.parse_integer(params.slowdown_percent,65,1,90,"slow_time_percent_invalid")
     if not percent then return false,"rejected",error_code end
     if not supported() then return false,"deferred","slow_time_api_unavailable" end
-    if load_pending or active then return false,"deferred","slow_time_already_active" end
+    if load_pending or active or speed_time_active() then return false,"deferred","slow_time_already_active" end
     if not db or not db.actor or not db.actor:alive() or device():is_paused() then return false,"deferred","actor_unavailable" end
     local before=read_factor()
     if not factor(before) then return false,"deferred","slow_time_command_unavailable" end
@@ -188,7 +196,8 @@ function on_game_start()
     if registered then return end;registered=true
     release_lease()
     anomaly_donation_bridge_registry.register(HANDLER,{is_supported=supported,
-        can_execute=can_execute,execute=execute,update=update,on_game_load=on_load,on_level_changing=suspend})
+        can_execute=can_execute,execute=execute,update=update,on_game_load=on_load,on_level_changing=suspend,
+        time_scale_active=function() return active~=nil or load_pending or env_read()~=nil end})
     RegisterScriptCallback("actor_on_update",update)
     RegisterScriptCallback("save_state",function(data) account();if not load_pending then persist(data) end end)
     RegisterScriptCallback("on_before_save_input",function() account() end)

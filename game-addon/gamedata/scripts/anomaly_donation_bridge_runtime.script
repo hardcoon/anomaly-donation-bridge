@@ -1,5 +1,5 @@
 local C = {
-	ADDON_VERSION = "1.0.197", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
+	ADDON_VERSION = "1.0.199", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
 	RETRY_MS = 1000, LOAD_GRACE_MS = 1500, MAX_EVENTS = 8,
 	RECENT_LIMIT = 256, CATALOG_RECORDS_PER_UPDATE = 32
 }
@@ -198,6 +198,8 @@ local function capability_ids(supported)
 	if type(anomaly_donation_bridge_registry.get)=="function" then
 		local boost=anomaly_donation_bridge_registry.get("actor_boost")
 		if boost and boost.reset_to_defaults_supported==true then result[#result+1]="actor_boost_reset_v1" end
+		local rain=anomaly_donation_bridge_registry.get("hardcoon.adb.object_rain")
+		if rain and type(rain.is_object_rain_cleanup)=="function" then result[#result+1]="object_rain_cleanup_v1" end
 	end
 	if anomaly_donation_bridge_voting and type(anomaly_donation_bridge_voting.supported)=="function" and
 		anomaly_donation_bridge_voting.supported() then result[#result+1]="voting_game_ui_v1" end

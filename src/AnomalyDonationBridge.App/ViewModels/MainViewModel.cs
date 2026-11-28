@@ -665,8 +665,12 @@ public sealed partial class MainViewModel : ObservableObject
                 ? "Параметры пользовательского шаблона сохранены."
                 : "Параметры и пауза активного варианта сохранены.";
         }
-    }, source.HandlerId == ActorBoostRecovery.HandlerId ? () => _runtime.ResetActorBoostAsync() : null,
-        link => _runtime.OpenTemplateSource(source.HandlerId, link), _runtime.Settings.Actions);
+    }, source.HandlerId switch
+    {
+        ActorBoostRecovery.HandlerId => () => _runtime.ResetActorBoostAsync(),
+        ObjectRainCleanup.HandlerId => () => _runtime.CleanupObjectRainAsync(),
+        _ => null
+    }, link => _runtime.OpenTemplateSource(source.HandlerId, link), _runtime.Settings.Actions);
 
     private static int NormalizeInterfaceScale(int percent) =>
         InterfaceScaleStep * (int)Math.Round(Math.Clamp(percent, MinimumInterfaceScale, MaximumInterfaceScale) /

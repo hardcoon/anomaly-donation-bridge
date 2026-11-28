@@ -21,6 +21,7 @@ local PINK="%c[255,255,140,196]"
 local GOLD="%c[255,238,153,26]"
 local DEFAULT="%c[default]"
 local registered,last_tick,loaded_frame,next_recruit,next_notice
+local refresh_hit_order_after_load
 local proof_cache={}
 
 local function common() return anomaly_donation_bridge_common end
@@ -242,6 +243,39 @@ local function sample_companion_reputation(round,refund)
     round.companion_losses,round.reputation=statistic.count,reputation
 end
 
+local function on_before_hit(npc,damage,_,flags)
+    local round=current()
+    local actor=db and db.actor
+    if not round or round.phase~="running" or not actor or not npc or not damage or not damage.draftsman or
+        type(flags)=="table" and flags.ret_value==false or
+        type(damage.power)~="number" or damage.power<=0 then return end
+    local row=participant(round,npc)
+    if not row or row.out then return end
+
+    local source=damage.draftsman
+    local owner=type(source.parent)=="function" and source:parent() or nil
+    if source:id()~=actor:id() and (not owner or owner:id()~=actor:id()) then
+        row.neutral_actor_hit=nil
+        return
+    end
+    local object=find_subject(row)
+    if not anomaly_donation_bridge_relife_companions.owned(object) or
+        anomaly_donation_bridge_relife_companions.protected(object,{}) then return end
+
+    -- Preserve the damage already calculated by other handlers. The native hit
+    -- will use this attribution for the actor's reputation and relations.
+    sample_companion_reputation(round)
+    damage.draftsman=npc
+    row.neutral_actor_hit=true
+end
+
+local function register_hit_handler()
+    -- GAMMA assigns a fresh order to the same callback key. Vanilla keeps one
+    -- entry for the function, too. Let the damage and friendly-fire filters run
+    -- with the original attacker before ADB changes attribution.
+    RegisterScriptCallback("npc_on_before_hit",on_before_hit)
+end
+
 local function eligible_people()
     local people={}
     for _,row in ipairs(anomaly_donation_bridge_relife_companions.capture({})) do
@@ -366,6 +400,7 @@ local function recruit(round,actor,now)
     if #round.people>=round.minimum then
         local traitor,steps,clues,witness=proof_for("present",round.people)
         if traitor then
+            register_hit_handler()
             round.phase,round.traitor,round.proof,round.clues,round.witness="running",traitor,steps,clues,witness
             round.step,round.used,round.remaining,round.roster_notice=1,{},round.interval,1
             round.recruits,round.needed=nil,nil
@@ -515,6 +550,10 @@ end
 local function update(now)
     local round=current()
     if not round then last_tick=nil;return end
+    if refresh_hit_order_after_load then
+        refresh_hit_order_after_load=nil
+        register_hit_handler()
+    end
     local actor=db and db.actor
     if not actor or not actor:alive() or not level.present() or device():is_paused() or
         (device().precache_frame or 0)>0 or loaded_frame and device().frame<loaded_frame+15 or
@@ -551,6 +590,7 @@ end
 
 local function suspend()
     last_tick,next_recruit,next_notice=nil,0,0
+    refresh_hit_order_after_load=nil
 end
 
 local function on_load()
@@ -559,34 +599,12 @@ local function on_load()
     loaded_frame=device().frame
     local round=current()
     if round and round.phase=="running" then
+        register_hit_handler()
+        -- Other mods can register in their own load callbacks after ours.
+        refresh_hit_order_after_load=true
         if round.death and round.death.phase=="requested" then round.resume_death=true end
         for _,row in ipairs(round.people) do row.missing=nil end
     end
-end
-
-local function on_before_hit(npc,damage,_,flags)
-    local round=current()
-    local actor=db and db.actor
-    if not round or round.phase~="running" or not actor or not npc or not damage or not damage.draftsman or
-        type(flags)=="table" and flags.ret_value==false then return end
-    local row=participant(round,npc)
-    if not row or row.out then return end
-
-    local source=damage.draftsman
-    local owner=type(source.parent)=="function" and source:parent() or nil
-    if source:id()~=actor:id() and (not owner or owner:id()~=actor:id()) then
-        row.neutral_actor_hit=nil
-        return
-    end
-    local object=find_subject(row)
-    if not anomaly_donation_bridge_relife_companions.owned(object) or
-        anomaly_donation_bridge_relife_companions.protected(object,{}) then return end
-
-    -- ApplyScriptHit copies the draftsman back to the native hit. Damage and
-    -- the normal death path stay intact, with no player attack attribution.
-    sample_companion_reputation(round)
-    damage.draftsman=npc
-    row.neutral_actor_hit=true
 end
 
 local function on_death(npc,killer)
@@ -605,7 +623,7 @@ function on_game_start()
         on_game_load=on_load,on_level_changing=suspend
     })
     if not ok then log(reason);return end
-    RegisterScriptCallback("npc_on_before_hit",on_before_hit)
+    register_hit_handler()
     RegisterScriptCallback("npc_on_death_callback",on_death)
     RegisterScriptCallback("actor_on_before_death",suspend)
     RegisterScriptCallback("on_before_load_input",suspend)

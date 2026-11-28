@@ -2277,7 +2277,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
 
     private async Task CompleteResultSafelyAsync(GameExecutionResult result)
     {
-        if (TryCompleteActorBoostReset(result)) return;
+        if (TryCompleteManualGameCommand(result)) return;
         var entered = false;
         try
         {

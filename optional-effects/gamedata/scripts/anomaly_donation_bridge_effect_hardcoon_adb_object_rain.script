@@ -1,0 +1,392 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion":1,"handlerId":"hardcoon.adb.object_rain","displayName":"Дождь из объектов",
+  "description":"Роняет отмеченные физические объекты над героем. С галочкой выбирается один случайный тип на весь дождь. Без галочки тип выбирается отдельно для каждого объекта. Созданные объекты можно удалить в настройках шаблона.",
+  "category":"world","cooldownSeconds":3,
+  "parameterDefinitions":[
+    {"key":"prop_sections","displayName":"Физические объекты","kind":"MultiChoice","catalogKind":"DynamicProp","catalogNativeClasses":["O_PHYSIC","O_PHYS_S","P_DSTRBL","O_DSTR_S"],"catalogCategories":["non_explosive_props"],"minimumSelections":1,"defaultValue":""},
+    {"key":"random_object","displayName":"Один случайный тип на весь дождь","kind":"Choice","options":["false","true"],"defaultValue":"true"},
+    {"key":"count","displayName":"Количество объектов","kind":"Integer","minimum":1,"maximum":999,"defaultValue":"9"},
+    {"key":"spacing_meters","displayName":"Расстояние между объектами, м","kind":"Decimal","minimum":1,"maximum":20,"defaultValue":"4"},
+    {"key":"height_meters","displayName":"Высота падения, м","kind":"Integer","minimum":2,"maximum":500,"defaultValue":"50"}
+  ],
+  "parameters":{"prop_sections":"","random_object":"true","count":"9","spacing_meters":"4","height_meters":"50"},
+  "itemSpawns":[],"spawnGroups":[]
+}
+ADB_PRESET_END]]
+
+local ID = "hardcoon.adb.object_rain"
+local SAVE = "adb_object_rain_v1"
+local MARKER = "adb_object_rain"
+local MAX_COUNT = 999
+local MAX_ATTEMPTS = 120
+local registered, pending, clearing, cleanup
+local owned = {}
+local ready_frame, last_frame
+
+local function store()
+    return alife_storage_manager and alife_storage_manager.get_state()
+end
+
+local function integer(value, minimum, maximum)
+    return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
+end
+
+local function point(value)
+    return type(value) == "table" and type(value.x) == "number" and type(value.y) == "number" and
+        type(value.z) == "number" and math.abs(value.x) < 1e7 and math.abs(value.y) < 1e7 and math.abs(value.z) < 1e7
+end
+
+local function token(value, max_length)
+    return type(value) == "string" and #value <= max_length and value:match("^[%w_.:%-]+$") ~= nil
+end
+
+local function persist(data)
+    data = data or store()
+    if not data then return end
+    if pending or clearing or next(owned) then
+        data[SAVE] = {version = 1, pending = pending, owned = owned, clearing = clearing == true}
+    else
+        data[SAVE] = nil
+    end
+end
+
+local function log(reason)
+    if type(printf) == "function" then pcall(printf, "[ADB] object rain: %s", tostring(reason)) end
+end
+
+local function suspend()
+    ready_frame, last_frame = nil, nil
+end
+
+local function read_job(job)
+    local common = anomaly_donation_bridge_common
+    if type(job) ~= "table" or type(job.level) ~= "string" or #job.level > 100 or
+        not token(job.token, 160) or not integer(job.lvid, 0, 4294967294) or not integer(job.gvid, 0, 65534) or
+        type(job.slots) ~= "table" or #job.slots < 1 or #job.slots > MAX_COUNT or
+        not integer(job.cursor, 1, #job.slots + 1) or not point(job.origin) or
+        type(job.waiting) ~= "table" or #job.waiting > #job.slots then return end
+    for _, slot in ipairs(job.slots) do
+        if type(slot) ~= "table" or not point(slot.position) or not common.valid_section_id(slot.section) then return end
+    end
+    local seen = {}
+    for _, body in ipairs(job.waiting) do
+        if type(body) ~= "table" or not integer(body.id, 0, 65534) or seen[body.id] or
+            not integer(body.slot, 1, job.cursor - 1) or not integer(body.attempts, 0, MAX_ATTEMPTS) or
+            type(body.placed) ~= "boolean" then return end
+        seen[body.id] = true
+    end
+    return job
+end
+
+local function load()
+    pending, clearing, cleanup = nil, false, nil
+    owned = {}
+    suspend()
+    local data = store()
+    local saved = data and data[SAVE]
+    if type(saved) ~= "table" or saved.version ~= 1 or type(saved.owned) ~= "table" then return end
+    for id, record in pairs(saved.owned) do
+        if integer(id, 0, 65534) and type(record) == "table" and token(record.token, 170) and
+            type(record.name) == "string" and #record.name <= 256 and
+            anomaly_donation_bridge_common.valid_section_id(record.section) then
+            owned[id] = record
+        end
+    end
+    clearing = saved.clearing == true
+    if not clearing then pending = read_job(saved.pending) end
+end
+
+local function game_ready()
+    local actor = db and db.actor
+    if not actor or not actor:alive() or not level.present() or
+        type(app_ready) == "function" and not app_ready() then return end
+    local dev = device()
+    if dev:is_paused() or (tonumber(dev.precache_frame) or 0) > 0 or (tonumber(dev.f_time_delta) or 0) <= 0 then return end
+    return actor, dev.frame
+end
+
+local function spawn_ready()
+    local actor, frame = game_ready()
+    if not actor or actor:is_talking() or actor:get_current_holder() or
+        type(Check_UI) == "function" and Check_UI() or
+        actor_menu and type(actor_menu.is_hud_free) == "function" and not actor_menu.is_hud_free() or
+        type(_GUIs) == "table" and next(_GUIs) then return end
+    local registry = anomaly_donation_bridge_registry
+    if registry.busy_reason and registry.busy_reason(ID) then return end
+    return actor, frame
+end
+
+local function supported()
+    return USE_MARSHAL == true and store() ~= nil and type(RegisterScriptCallback) == "function" and
+        type(alife) == "function" and level and type(level.present) == "function" and
+        type(level.object_by_id) == "function" and anomaly_donation_bridge_props ~= nil and
+        net_packet ~= nil and vector ~= nil and utils_stpk and
+        type(utils_stpk.parse_cse_alife_object_physic_properties_packet) == "function" and
+        type(utils_stpk.fill_cse_alife_object_physic_properties_packet) == "function"
+end
+
+local function ordinary_section(section, revision)
+    local entry, reason = anomaly_donation_bridge_catalog.validate_section(
+        {section_id = section, catalog_revision = revision}, "section_id", "dynamic_prop")
+    if not entry then return nil, reason end
+    if entry.category ~= "non_explosive_props" then return nil, "object_rain_not_an_ordinary_prop" end
+    return entry
+end
+
+local function sections(value, revision)
+    if type(value) ~= "string" or #value > 12000 then return nil, "object_rain_sections_invalid" end
+    local result, seen = {}, {}
+    for section in (value .. ","):gmatch("(.-),") do
+        section = anomaly_donation_bridge_common.trim(section)
+        if section == "" or seen[section] or #result >= 512 then return nil, "object_rain_sections_invalid" end
+        local entry, reason = ordinary_section(section, revision)
+        if not entry then return nil, reason end
+        result[#result + 1], seen[section] = section, true
+    end
+    return result
+end
+
+local function cleanup_command(context, params)
+    local command = context.command
+    local request = command and type(command.donation_id) == "string" and
+        command.donation_id:match("^manual:object%-rain%-cleanup:(%x+)$")
+    return request and #request == 32 and
+        params.cleanup_created_objects == "true" and next(params) == "cleanup_created_objects" and
+        next(params, "cleanup_created_objects") == nil
+end
+
+local function can_execute(context, params)
+    local common = anomaly_donation_bridge_common
+    if cleanup_command(context, params) then
+        if not game_ready() then return false, "deferred", "object_rain_game_unavailable" end
+        context.cleanup = true
+        return true
+    end
+    local valid, reason = common.params_only(params, {prop_sections = true, random_object = true,
+        count = true, spacing_meters = true, height_meters = true, catalog_revision = true})
+    if not valid then return false, "rejected", reason end
+    local count = common.parse_integer(params.count, 9, 1, MAX_COUNT)
+    local spacing = common.parse_number(params.spacing_meters, 4, 1, 20)
+    local height = common.parse_integer(params.height_meters, 50, 2, 500)
+    local single_type = params.random_object or "true"
+    if not count or not spacing or not height or (single_type ~= "true" and single_type ~= "false") then
+        return false, "rejected", "object_rain_parameters_invalid"
+    end
+    if not supported() or not spawn_ready() then return false, "deferred", "object_rain_game_unavailable" end
+    if pending or clearing then return false, "deferred", "object_rain_in_progress" end
+    local command_id = context.command and context.command.command_id
+    if not token(command_id, 160) then return false, "rejected", "object_rain_command_invalid" end
+    local selected, why = sections(params.prop_sections, params.catalog_revision)
+    if not selected then return false, "rejected", why end
+    context.options = {sections = selected, count = count, spacing = spacing, height = height,
+        single_type = single_type == "true", token = command_id}
+    return true
+end
+
+local function execute(context)
+    if context.cleanup then
+        if clearing then return "executed", "object_rain_cleanup_started" end
+        pending = nil
+        clearing = next(owned) ~= nil
+        persist()
+        return "executed", clearing and "object_rain_cleanup_started" or "object_rain_cleanup_empty"
+    end
+    local actor, frame = spawn_ready()
+    local options = context.options
+    if not options then return "rejected", "object_rain_options_missing" end
+    if not actor or pending or clearing then return "deferred", "object_rain_in_progress" end
+    local pos = actor:position()
+    local origin = {x = pos.x, y = pos.y, z = pos.z}
+    local lvid, gvid = actor:level_vertex_id(), actor:game_vertex_id()
+    if not point(origin) or not integer(lvid, 0, 4294967294) or not integer(gvid, 0, 65534) then
+        return "deferred", "object_rain_position_unavailable"
+    end
+    pending = {level = level.name(), origin = origin, lvid = lvid, gvid = gvid, token = options.token,
+        slots = anomaly_donation_bridge_props.rain_slots(origin, options.count, options.spacing, options.height,
+            options.sections, options.single_type), cursor = 1, waiting = {}}
+    ready_frame = frame
+    persist()
+    return "executed", "object_rain_armed_" .. options.count
+end
+
+local function marked(server, expected)
+    local ini = server:spawn_ini()
+    return ini and ini:section_exist(MARKER) and ini:line_exist(MARKER, "token") and
+        ini:r_string(MARKER, "token") == expected
+end
+
+local function mark(server, owner)
+    -- Use the stock Anomaly serializers for the physical entity. Keep each
+    -- field intact apart from our private metadata inside custom_data.
+    local codec, packet, data = utils_stpk, net_packet(), {}
+    packet:w_begin(0)
+    server:STATE_Write(packet)
+    packet:r_seek(2)
+    codec.parse_cse_alife_object_properties_packet(data, packet)
+    codec.parse_cse_visual_properties_packet(data, packet)
+    codec.parse_cse_ph_skeleton_properties_packet(data, packet)
+    codec.parse_cse_alife_object_physic_properties_packet(data, packet)
+    if packet:r_elapsed() ~= 0 or data.custom_data ~= "" or data.fixed_bones ~= "" or
+        data.story_id ~= -1 or data.spawn_story_id ~= -1 then return false end
+    data.custom_data = "[" .. MARKER .. "]\ntoken = " .. owner .. "\n"
+    packet:w_begin(0)
+    codec.fill_cse_alife_object_properties_packet(data, packet)
+    codec.fill_cse_visual_properties_packet(data, packet)
+    codec.fill_cse_ph_skeleton_properties_packet(data, packet)
+    codec.fill_cse_alife_object_physic_properties_packet(data, packet)
+    local size = packet:w_tell()
+    packet:r_seek(2)
+    server:STATE_Read(packet, size)
+    return marked(server, owner)
+end
+
+local function owned_object(id, record)
+    local server = alife():object(id, true)
+    if not server or server:name() ~= record.name or server:section_name() ~= record.section or
+        not marked(server, record.token) then return nil end
+    return server
+end
+
+local function spawn(slot, index, revision)
+    local entry, reason = ordinary_section(slot.section, revision)
+    if not entry then log(reason); return end
+    local pos, origin = slot.position, pending.origin
+    -- Bring the shell online near the actor before moving it high above the AI mesh.
+    local near = vector():set(origin.x + math.max(-12, math.min(12, pos.x - origin.x)),
+        math.min(pos.y, origin.y + 6), origin.z + math.max(-12, math.min(12, pos.z - origin.z)))
+    local sim = alife()
+    local created, server = pcall(function() return sim:create(slot.section, near, pending.lvid, pending.gvid) end)
+    if not created or not server then log("spawn_failed_" .. slot.section); return end
+    local owner = pending.token .. "-" .. index
+    local ok, id, name = pcall(function()
+        if not integer(server.id, 0, 65534) or server.parent_id ~= 65535 or
+            not mark(server, owner) then return end
+        return server.id, server:name()
+    end)
+    if not ok or not id or type(name) ~= "string" then
+        pcall(function() sim:release(server, true) end)
+        log("mark_failed_" .. slot.section)
+        return
+    end
+    owned[id] = {token = owner, name = name, section = slot.section}
+    pending.waiting[#pending.waiting + 1] = {id = id, slot = index, attempts = 0, placed = false}
+end
+
+local function drop(body)
+    local record = owned[body.id]
+    if not record or record.token ~= pending.token .. "-" .. body.slot then return true end
+    local server = owned_object(body.id, record)
+    if not server then owned[body.id] = nil; return true end
+    if server.parent_id ~= 65535 then return true end
+    local object = level.object_by_id(body.id)
+    if not object or object:name() ~= record.name or object:section() ~= record.section or object:parent() then return false end
+    local shell = object:get_physics_shell()
+    if not shell or shell:get_elements_number() < 1 then return false end
+    local position = pending.slots[body.slot].position
+    if not body.placed then
+        anomaly_donation_bridge_props.place_for_drop(object, shell, position)
+        body.placed = true
+    elseif object:position().y < position.y - .05 then
+        return true
+    elseif body.attempts % 8 == 0 then
+        shell:apply_force(0, -.001, 0)
+        if type(shell.set_linear_vel) == "function" then shell:set_linear_vel(vector():set(0, -.25, 0)) end
+    end
+    return false
+end
+
+local function update_bodies()
+    for _ = 1, math.min(4, #pending.waiting) do
+        local body = table.remove(pending.waiting, 1)
+        body.attempts = body.attempts + 1
+        local ok, done = pcall(drop, body)
+        if not ok or not done then
+            if body.attempts < MAX_ATTEMPTS then
+                pending.waiting[#pending.waiting + 1] = body
+            else
+                -- A model that never becomes physical should not stay in the sky.
+                local record = owned[body.id]
+                if record then
+                    pcall(function()
+                        local server = owned_object(body.id, record)
+                        if server and server.parent_id == 65535 then alife():release(server, true) end
+                    end)
+                end
+                log("drop_timeout_" .. pending.slots[body.slot].section)
+            end
+        end
+    end
+end
+
+local function clear_batch(frame)
+    if not cleanup then
+        local ids = {}
+        for id in pairs(owned) do ids[#ids + 1] = id end
+        cleanup = {ids = ids, cursor = 1}
+    end
+    if cleanup.verify_after and frame < cleanup.verify_after then return end
+    for _ = 1, 8 do
+        local id = cleanup.ids[cleanup.cursor]
+        if not id then break end
+        local ok, reason = pcall(function()
+            local record = owned[id]
+            if not record then return end
+            local server = owned_object(id, record)
+            if not server then owned[id] = nil
+            elseif server.parent_id == 65535 and not cleanup.verify_after then alife():release(server, true) end
+        end)
+        if not ok then log(reason) end
+        cleanup.cursor = cleanup.cursor + 1
+    end
+    if cleanup.cursor <= #cleanup.ids then return end
+    if not cleanup.verify_after then
+        -- Online release is a native destroy event. Keep its record until the
+        -- game has processed it, including if a save is made in that interval.
+        cleanup.verify_after, cleanup.cursor = frame + 8, 1
+    else
+        if next(owned) then log("cleanup_incomplete") end
+        cleanup, clearing = nil, false
+        persist()
+    end
+end
+
+local function update()
+    if not pending and not clearing then return end
+    local actor, frame
+    if clearing then actor, frame = game_ready() else actor, frame = spawn_ready() end
+    if not actor then suspend(); return end
+    if frame == last_frame then return end
+    last_frame = frame
+    if clearing then clear_batch(frame); return end
+    if not ready_frame or frame < ready_frame then ready_frame = frame; return end
+    if frame - ready_frame < 15 then return end
+    if level.name() ~= pending.level then pending = nil; persist(); return end
+    update_bodies()
+    if pending.cursor <= #pending.slots then
+        local catalog = anomaly_donation_bridge_catalog.snapshot()
+        if not catalog then return end
+        for _ = 1, 2 do
+            local index = pending.cursor
+            local slot = pending.slots[index]
+            if not slot then break end
+            pending.cursor = index + 1
+            spawn(slot, index, catalog.revision)
+        end
+    end
+    if pending.cursor > #pending.slots and #pending.waiting == 0 then pending = nil end
+    persist()
+end
+
+function on_game_start()
+    if registered then return end
+    registered = true
+    load()
+    anomaly_donation_bridge_registry.register(ID, {is_supported = supported, can_execute = can_execute,
+        execute = execute, update = update, on_game_load = load, on_level_changing = suspend,
+        is_object_rain_cleanup = cleanup_command})
+    RegisterScriptCallback("save_state", persist)
+    for _, event in ipairs({"on_before_load_input", "main_menu_on_init", "actor_on_net_destroy"}) do
+        RegisterScriptCallback(event, suspend)
+    end
+end

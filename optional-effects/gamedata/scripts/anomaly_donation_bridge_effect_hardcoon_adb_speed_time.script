@@ -1,0 +1,248 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion":1,"handlerId":"hardcoon.adb.speed_time","displayName":"Ускорение времени",
+  "description":"Ускоряет игровой мир на заданное число реальных секунд игры. Таймер отображается снизу. Остаток сохраняется при F5/F9 и смене локации в рамках одного запуска игры.",
+  "category":"player_state","cooldownSeconds":3,
+  "parameterDefinitions":[
+    {"key":"multiplier","displayName":"Множитель скорости","kind":"Decimal","minimum":1.1,"maximum":10,"defaultValue":"3"},
+    {"key":"duration_seconds","displayName":"Длительность, сек.","kind":"Integer","minimum":1,"maximum":3600,"defaultValue":"30"}
+  ],
+  "parameters":{"multiplier":"3","duration_seconds":"30"},"itemSpawns":[],"spawnGroups":[]
+}
+ADB_PRESET_END]]
+
+local ID = "hardcoon.adb.speed_time"
+local PROCESS_STATE = "ADB_SPEED_TIME_PROCESS_V1"
+local MAX_DURATION = 3600000
+local active, registered, timer, first_frame
+local ffi_ok, ffi = pcall(require, "ffi")
+local kernel
+if ffi_ok then
+    pcall(ffi.cdef, [[
+        unsigned long __stdcall GetCurrentProcessId(void);
+        unsigned long __stdcall GetEnvironmentVariableA(const char* name, char* buffer, unsigned long size);
+        int __stdcall SetEnvironmentVariableA(const char* name, const char* value);
+    ]])
+    local ok, library = pcall(ffi.load, "kernel32")
+    if ok then kernel = library end
+end
+
+local function factor(value)
+    return type(value) == "number" and value >= 0.001 and value <= 1000
+end
+
+local function decimal(value)
+    return (string.format("%.6f", value):gsub(",", "."))
+end
+
+local function same(left, right)
+    return factor(left) and factor(right) and math.abs(left - right) <= 0.000001
+end
+
+local function read_factor()
+    local ok, value = pcall(function() return tonumber(get_console():get_string("time_factor")) end)
+    return ok and factor(value) and value or nil
+end
+
+local function write_factor(value)
+    local ok = pcall(function() get_console():execute("time_factor " .. decimal(value)) end)
+    return ok and same(read_factor(), value)
+end
+
+local function process_id()
+    if not kernel then return nil end
+    local ok, value = pcall(function() return tonumber(kernel.GetCurrentProcessId()) end)
+    return ok and value or nil
+end
+
+local function remember()
+    local pid = process_id()
+    if not pid then return false end
+    local value
+    if active then
+        value = table.concat({pid, decimal(active.previous), decimal(active.applied),
+            math.floor(active.remaining + 0.5), active.running and "1" or "0"}, "|")
+    end
+    local ok, changed = pcall(function() return kernel.SetEnvironmentVariableA(PROCESS_STATE, value) end)
+    return ok and tonumber(changed) ~= 0
+end
+
+local function recover()
+    local pid = process_id()
+    if not pid then return end
+    local ok, value = pcall(function()
+        local buffer = ffi.new("char[?]", 128)
+        local count = tonumber(kernel.GetEnvironmentVariableA(PROCESS_STATE, buffer, 128))
+        if count > 0 and count < 128 then return ffi.string(buffer, count) end
+    end)
+    if not ok or not value then return end
+    local owner, previous, applied, left, running = value:match("^(%d+)|([%d.]+)|([%d.]+)|(%d+)|([01])$")
+    previous, applied, left = tonumber(previous), tonumber(applied), tonumber(left)
+    if tonumber(owner) == pid and factor(previous) and factor(applied) and
+        applied >= 1.1 and applied <= 10 and left and left <= MAX_DURATION then
+        active = {previous = previous, applied = applied, remaining = left, running = running == "1"}
+    end
+end
+
+local function clock()
+    local ok, now = pcall(function() return device():time_global() end)
+    return ok and type(now) == "number" and now or nil
+end
+
+local function ready()
+    return db and db.actor and db.actor:alive() and level and level.present() and
+        (type(app_ready) ~= "function" or app_ready()) and not device():is_paused() and
+        (tonumber(device().precache_frame) or 0) == 0 and
+        (tonumber(device().frame) or 0) >= (first_frame or 0)
+end
+
+local function slow_time_active()
+    local registry = anomaly_donation_bridge_registry
+    local slow = registry.get and registry.get("hardcoon.adb.slow_time")
+    return slow and slow.time_scale_active and slow.time_scale_active()
+end
+
+local function release_factor()
+    if not active.running then return true end
+    local current = read_factor()
+    if not current then return false end
+    if same(current, active.applied) and not write_factor(active.previous) then return false end
+    active.running = false
+    active.last = nil
+    return true
+end
+
+local function finish()
+    timer.hide()
+    active.remaining = 0
+    if not release_factor() then remember(); return false end
+    local ended = active
+    active = nil
+    if remember() then return true end
+    active = ended
+    return false
+end
+
+local function account(now)
+    if not active.running then return true end
+    local current = read_factor()
+    if not current then return false end
+    if not same(current, active.applied) then finish(); return false end
+    if now and active.last then
+        -- Device time excludes native pauses and advances at the applied scale.
+        active.remaining = math.max(0, active.remaining - math.max(0, now - active.last) / active.applied)
+    end
+    active.last = now
+    return true
+end
+
+local function suspend()
+    timer.hide()
+    if not active then return end
+    account(clock())
+    if not active then return end
+    if active.remaining <= 0 then finish(); return end
+    active.last = nil
+    release_factor()
+    remember()
+end
+
+local function resume(now)
+    if active.running then return true end
+    local current = read_factor()
+    if not current then return false end
+    if not same(current, active.previous) then finish(); return false end
+    active.running = true
+    if not remember() then active.running = false; return false end
+    if not write_factor(active.applied) then return false end
+    active.last = now
+    return true
+end
+
+local function update()
+    if not active then return end
+    if active.remaining <= 0 then finish(); return end
+    if not ready() then
+        -- A menu may keep running updates while the factor is already restored.
+        if active.running then suspend() end
+        return
+    end
+    local now = clock()
+    if not now or not resume(now) or not account(now) then return end
+    if active.remaining <= 0 then finish(); return end
+    local second = math.ceil(active.remaining / 1000)
+    if second ~= active.saved_second and remember() then active.saved_second = second end
+    timer.update(active.remaining)
+end
+
+local function supported()
+    return process_id() ~= nil and type(RegisterScriptCallback) == "function" and clock() ~= nil
+end
+
+local function can_execute(context, params)
+    local common = anomaly_donation_bridge_common
+    local ok, reason = common.params_only(params, {duration_seconds = true, multiplier = true})
+    if not ok then return false, "rejected", reason end
+    local duration = common.parse_integer(params.duration_seconds, 30, 1, 3600)
+    local multiplier = common.parse_number(params.multiplier, 3, 1.1, 10)
+    if not duration or not multiplier then return false, "rejected", "speed_time_parameters_invalid" end
+    if not supported() or not ready() then return false, "deferred", "speed_time_game_unavailable" end
+    if active or slow_time_active() then return false, "deferred", "time_scale_already_active" end
+    if not read_factor() then return false, "deferred", "speed_time_command_unavailable" end
+    context.options = {duration = duration, multiplier = tonumber(decimal(multiplier))}
+    return true
+end
+
+local function execute(context)
+    local options = context.options
+    if not options then return "rejected", "speed_time_options_missing" end
+    if active or slow_time_active() then return "deferred", "time_scale_already_active" end
+    local previous, now = read_factor(), clock()
+    if not previous or not now or not ready() then return "deferred", "speed_time_game_unavailable" end
+    active = {previous = previous, applied = options.multiplier, remaining = options.duration * 1000}
+    if not resume(now) then
+        if not active or finish() then return "rejected", "speed_time_apply_failed" end
+        return "uncertain", "speed_time_apply_failed"
+    end
+    timer.update(active.remaining)
+    return "executed", "speed_time_started"
+end
+
+local function before_load(_, _, flags)
+    if type(flags) ~= "table" or flags.ret_value ~= false then suspend() end
+end
+
+local function loaded()
+    timer.loaded()
+    if active then
+        -- Retain the live lease across saves. Never charge loading time.
+        active.last = nil
+        if active.running then release_factor() end
+        remember()
+    end
+    first_frame = (tonumber(device().frame) or 0) + 8
+end
+
+function on_game_start()
+    if registered then return end
+    registered = true
+    timer = anomaly_donation_bridge_common.make_bottom_hud_timer("Ускорение времени", 1)
+    recover()
+    if active then loaded() end
+    anomaly_donation_bridge_registry.register(ID, {
+        is_supported = supported, can_execute = can_execute, execute = execute, update = update,
+        on_game_load = loaded, on_level_changing = suspend, time_scale_active = function() return active ~= nil end
+    })
+    RegisterScriptCallback("actor_on_update", update)
+    RegisterScriptCallback("on_before_load_input", before_load)
+    RegisterScriptCallback("on_before_save_input", function() if active then account(clock()); remember() end end)
+    RegisterScriptCallback("save_state", function() if active then account(clock()); remember() end end)
+    for _, callback in ipairs({"main_menu_on_init", "actor_on_before_death", "actor_on_net_destroy"}) do
+        RegisterScriptCallback(callback, suspend)
+    end
+    RegisterScriptCallback("on_console_execute", function(command)
+        if not active then return end
+        if command == "quit" then finish()
+        elseif command == "load" or command == "disconnect" or command == "start" then suspend() end
+    end)
+end

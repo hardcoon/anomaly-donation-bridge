@@ -6,7 +6,7 @@ namespace AnomalyDonationBridge.App.Services;
 public sealed partial class BridgeRuntime
 {
     private readonly SemaphoreSlim _actorBoostResetGate = new(1, 1);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<GameExecutionResult>> _actorBoostResetRequests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<GameExecutionResult>> _manualGameRequests = new(StringComparer.Ordinal);
     internal Func<GameCommand, CancellationToken, Task<GameExecutionResult>>? ActorBoostResetTransportForTests { get; set; }
 
     public async Task<string> ResetActorBoostAsync(CancellationToken cancellationToken = default)
@@ -19,19 +19,12 @@ public sealed partial class BridgeRuntime
         if (!await _actorBoostResetGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
             throw new InvalidOperationException("Сброс параметров уже выполняется.");
         var command = ActorBoostRecovery.CreateCommand();
-        var completion = new TaskCompletionSource<GameExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         try
         {
-            _actorBoostResetRequests[command.CommandId] = completion;
-            // Explicit manual recovery bypasses donation matching, arming and
-            // gameplay delays. The normal IPC readiness/probe checks still run.
-            if (isolatedTransport is null) await _gameServer.SendAsync(command, linked.Token).ConfigureAwait(false);
             GameExecutionResult result;
             try
             {
-                result = await (isolatedTransport is null ? completion.Task : isolatedTransport(command, linked.Token))
-                    .WaitAsync(TimeSpan.FromSeconds(15), linked.Token).ConfigureAwait(false);
+                result = await SendManualGameCommandAsync(command, cancellationToken, isolatedTransport).ConfigureAwait(false);
             }
             catch (TimeoutException)
             { throw new InvalidOperationException("Игра не подтвердила сброс параметров. Проверьте состояние героя перед повтором."); }
@@ -48,11 +41,34 @@ public sealed partial class BridgeRuntime
         }
         finally
         {
-            _actorBoostResetRequests.TryRemove(command.CommandId, out _);
             _actorBoostResetGate.Release();
         }
     }
 
-    private bool TryCompleteActorBoostReset(GameExecutionResult result) =>
-        _actorBoostResetRequests.TryGetValue(result.CommandId, out var completion) && completion.TrySetResult(result);
+    private async Task<GameExecutionResult> SendManualGameCommandAsync(GameCommand command, CancellationToken cancellationToken,
+        Func<GameCommand, CancellationToken, Task<GameExecutionResult>>? isolatedTransport = null)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        var completion = new TaskCompletionSource<GameExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _manualGameRequests[command.CommandId] = completion;
+        try
+        {
+            // Manual recovery bypasses donation matching and arming while
+            // keeping game-loop confirmation in the regular transport.
+            if (isolatedTransport is null) await _gameServer.SendAsync(command, linked.Token).ConfigureAwait(false);
+            var reply = isolatedTransport is null ? completion.Task : isolatedTransport(command, linked.Token);
+            return await reply.WaitAsync(TimeSpan.FromSeconds(15), linked.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _manualGameRequests.TryRemove(command.CommandId, out _);
+        }
+    }
+
+    private bool TryCompleteManualGameCommand(GameExecutionResult result)
+    {
+        if (!_manualGameRequests.TryGetValue(result.CommandId, out var completion)) return false;
+        completion.TrySetResult(result);
+        return true;
+    }
 }

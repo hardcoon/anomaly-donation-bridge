@@ -22,7 +22,7 @@ public partial class ActionEditorWindow : Window
     {
         if (await _viewModel.SaveAsync()) DialogResult = true;
     }
-    private async void ResetActorBoost_Click(object sender, RoutedEventArgs e) => await _viewModel.ResetActorBoostAsync();
+    private async void ImmediateAction_Click(object sender, RoutedEventArgs e) => await _viewModel.RunImmediateActionAsync();
     private void SourceLink_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkContentElement { DataContext: TemplateSourceLink link }) _viewModel.OpenSource(link);

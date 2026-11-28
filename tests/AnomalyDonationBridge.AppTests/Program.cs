@@ -805,8 +805,8 @@ internal static class Program
             !sharedSource.Contains("register_builtin", StringComparison.Ordinal),
             "Direct-spawn shared logic unexpectedly registered a preset itself.");
         var effectRoot = Path.Combine(AppContext.BaseDirectory, "effects", "gamedata", "scripts");
-        Assert(Directory.EnumerateFiles(effectRoot, "*.script").Count() == 77,
-            "The application delivery must contain 77 one-file templates, excluding the archived chimera and psy-dog.");
+        Assert(Directory.EnumerateFiles(effectRoot, "*.script").Count() == 79,
+            "The application delivery must contain 79 one-file templates, excluding the archived chimera and psy-dog.");
         var taskSource = await File.ReadAllTextAsync(Path.Combine(packageRoot,
             "gamedata", "configs", "misc", "task", "tm_anomaly_donation_bridge.ltx"));
         Assert(System.Text.RegularExpressions.Regex.Matches(taskSource,

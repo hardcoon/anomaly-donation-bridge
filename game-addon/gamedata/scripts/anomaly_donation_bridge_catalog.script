@@ -1020,8 +1020,16 @@ function validate_section(params, key, kind)
 	elseif not anomaly_donation_bridge_common.section_exists(section) then
 		return nil, "catalog_section_stale"
 	end
-	if (kind == "npc" or kind == "mutant" or kind == "stalker_squad" or
-		kind == "mutant_squad" or kind == "anomaly" or kind == "helicopter" or kind == "armed_vehicle" or kind == "dynamic_prop") and not is_spawn_safe(section, kind) then
+	if kind == "dynamic_prop" then
+		-- A merged INI reload may change a prop between ordinary and explosive
+		-- without changing its section ID or its broad catalogue kind.
+		local ok, current = pcall(function() return classify(system_ini(), section) end)
+		if not ok or not current or not current.available or current.kind ~= kind or
+			current.category ~= entry.category or current.native_class ~= entry.native_class then
+			return nil, "catalog_section_safety_changed"
+		end
+	elseif (kind == "npc" or kind == "mutant" or kind == "stalker_squad" or
+		kind == "mutant_squad" or kind == "anomaly" or kind == "helicopter" or kind == "armed_vehicle") and not is_spawn_safe(section, kind) then
 		return nil, "catalog_section_safety_changed"
 	end
 	return entry

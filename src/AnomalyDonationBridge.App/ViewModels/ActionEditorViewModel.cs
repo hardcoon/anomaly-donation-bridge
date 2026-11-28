@@ -4,13 +4,13 @@ using AnomalyDonationBridge.Core;
 namespace AnomalyDonationBridge.App.ViewModels;
 
 public sealed class ActionEditorViewModel(ActionViewModel source, Func<ActionViewModel, Task> save,
-    Func<Task<string>>? resetActorBoost = null, Action<TemplateSourceLink>? openSource = null,
+    Func<Task<string>>? runImmediateAction = null, Action<TemplateSourceLink>? openSource = null,
     IEnumerable<ActionDefinition>? activeTemplates = null) : ObservableObject
 {
     private bool _isSaving;
-    private bool _isResetting;
+    private bool _isRunningImmediateAction;
     private string _error = string.Empty;
-    private string _resetStatus = string.Empty;
+    private string _immediateActionStatus = string.Empty;
     public ActionViewModel Draft { get; } = source.CreateEditorDraft(activeTemplates);
     public IReadOnlyList<TemplateSourceLink> SourceLinks => TemplateSourceLinks.For(Draft.HandlerId);
     public bool ShowSourceLinks => SourceLinks.Count > 0;
@@ -22,14 +22,28 @@ public sealed class ActionEditorViewModel(ActionViewModel source, Func<ActionVie
         catch (Exception exception) { Error = exception.Message; }
     }
     public bool IsSaving { get => _isSaving; private set { if (SetProperty(ref _isSaving, value)) NotifyBusyChanged(); } }
-    public bool IsResetting { get => _isResetting; private set { if (SetProperty(ref _isResetting, value)) NotifyBusyChanged(); } }
-    public bool IsBusy => IsSaving || IsResetting;
-    public bool ShowActorBoostReset => Draft.HandlerId == "actor_boost";
-    public string SaveHint => ShowActorBoostReset
-        ? "Настройки применятся после сохранения. Сброс выполняется сразу."
-        : "Изменения применятся только после сохранения.";
-    public bool CanResetActorBoost => ShowActorBoostReset && resetActorBoost is not null && !IsBusy;
-    public string ResetStatus { get => _resetStatus; private set => SetProperty(ref _resetStatus, value); }
+    public bool IsBusy => IsSaving || _isRunningImmediateAction;
+    public bool ShowImmediateAction => Draft.HandlerId is ActorBoostRecovery.HandlerId or ObjectRainCleanup.HandlerId;
+    public string ImmediateActionLabel => Draft.HandlerId switch
+    {
+        ActorBoostRecovery.HandlerId => "Сбросить параметры к базовым",
+        ObjectRainCleanup.HandlerId => "Удалить созданные объекты",
+        _ => string.Empty
+    };
+    public string ImmediateActionDescription => Draft.HandlerId switch
+    {
+        ActorBoostRecovery.HandlerId => "Сбросит прыжок, скорость и переносимый вес к значениям конфигов игры, остановит эффект и очистит старые записи этих параметров ADB.",
+        ObjectRainCleanup.HandlerId => "Остановит дождь и удалит созданные этим шаблоном объекты из загруженного сохранения.",
+        _ => string.Empty
+    };
+    public string SaveHint => Draft.HandlerId switch
+    {
+        ActorBoostRecovery.HandlerId => "Настройки применятся после сохранения. Сброс выполняется сразу.",
+        ObjectRainCleanup.HandlerId => "Настройки применятся после сохранения. Удаление выполняется сразу.",
+        _ => "Изменения применятся только после сохранения."
+    };
+    public bool CanRunImmediateAction => ShowImmediateAction && runImmediateAction is not null && !IsBusy;
+    public string ImmediateActionStatus { get => _immediateActionStatus; private set => SetProperty(ref _immediateActionStatus, value); }
     public string Error { get => _error; private set => SetProperty(ref _error, value); }
 
     public async Task<bool> SaveAsync()
@@ -43,16 +57,24 @@ public sealed class ActionEditorViewModel(ActionViewModel source, Func<ActionVie
         finally { IsSaving = false; }
     }
 
-    public async Task<bool> ResetActorBoostAsync()
+    public async Task<bool> RunImmediateActionAsync()
     {
-        if (!CanResetActorBoost) return false;
-        Error = ResetStatus = string.Empty;
-        IsResetting = true;
-        try { ResetStatus = await resetActorBoost!(); return true; }
+        if (!CanRunImmediateAction) return false;
+        Error = ImmediateActionStatus = string.Empty;
+        _isRunningImmediateAction = true;
+        NotifyBusyChanged();
+        try { ImmediateActionStatus = await runImmediateAction!(); return true; }
         catch (Exception exception) { Error = exception.Message; return false; }
-        finally { IsResetting = false; }
+        finally
+        {
+            _isRunningImmediateAction = false;
+            NotifyBusyChanged();
+        }
     }
 
     private void NotifyBusyChanged()
-    { RaisePropertyChanged(nameof(IsBusy)); RaisePropertyChanged(nameof(CanResetActorBoost)); }
+    {
+        RaisePropertyChanged(nameof(IsBusy));
+        RaisePropertyChanged(nameof(CanRunImmediateAction));
+    }
 }

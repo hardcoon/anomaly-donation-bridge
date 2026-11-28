@@ -30,11 +30,11 @@ internal static class FilePresetTests
             Assert(loader.Load(gameRoot).Presets.Count == 0, "Empty effects folder showed presets.");
             var shipped = Path.Combine(AppContext.BaseDirectory, "effects", "gamedata", "scripts");
             var shippedFiles = Directory.EnumerateFiles(shipped, "*.script").OrderBy(path => path).ToList();
-            Assert(shippedFiles.Count == 77 && shippedFiles.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 77,
-                "The app must ship 77 separate effect scripts; archived chimera and psy-dog must not return.");
+            Assert(shippedFiles.Count == 79 && shippedFiles.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 79,
+                "The app must ship 79 separate effect scripts; archived chimera and psy-dog must not return.");
             var optionalRoot = FindOptionalRoot();
             var optional = new FilePresetLoader(optionalRoot).Load(null);
-            Assert(optional.SourcePaths.Count == 73 && optional.Presets.Count == 0 && optional.Warnings.Count == 0,
+            Assert(optional.SourcePaths.Count == 75 && optional.Presets.Count == 0 && optional.Warnings.Count == 0,
                 "Each additional Lua effect must have a valid self-describing header. " + string.Join("; ", optional.Warnings));
             Assert(Directory.EnumerateFiles(Path.Combine(optionalRoot, "gamedata", "scripts"), "*.script")
                     .All(path => shippedFiles.Any(shipped => Path.GetFileName(shipped) == Path.GetFileName(path))),
@@ -43,7 +43,7 @@ internal static class FilePresetTests
                 File.Copy(file, Path.Combine(effectsScripts, Path.GetFileName(file)));
 
             var candidates = loader.Load(gameRoot);
-            Assert(candidates.SourcePaths.Count == 77 && candidates.Presets.Count == 0 && candidates.Warnings.Count == 0,
+            Assert(candidates.SourcePaths.Count == 79 && candidates.Presets.Count == 0 && candidates.Warnings.Count == 0,
                 "Uninstalled scripts produced visible presets or invalid headers.");
             var v2Path = Path.Combine(effectsScripts, "anomaly_donation_bridge_effect_hardcoon_adb_mutant_companion_v2.script");
             var v2Text = await File.ReadAllTextAsync(v2Path);
@@ -76,12 +76,12 @@ internal static class FilePresetTests
 
             var manager = new EffectScriptManager(new AppPaths(Path.Combine(root, "data")), loader);
             var before = await manager.InspectAsync(gameRoot);
-            Assert(before.CanInstall && before.SourceCount == 77 && before.InstalledCount == 0,
+            Assert(before.CanInstall && before.SourceCount == 79 && before.InstalledCount == 0,
                 "Effect installer did not identify missing scripts.");
             await manager.PreflightAsync(gameRoot);
             var after = await manager.InstallAllAsync(gameRoot);
-            Assert(after.InstalledCount == 77 && loader.Load(gameRoot).Presets.Count == 77,
-                "Installing all effects did not reveal all 77 templates.");
+            Assert(after.InstalledCount == 79 && loader.Load(gameRoot).Presets.Count == 79,
+                "Installing all effects did not reveal all 79 templates.");
             var squads = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "hardcoon.adb.show_squads");
             var kidnap = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "hardcoon.adb.companion_kidnap");
             var kidnapNpcs = kidnap.ParameterDefinitions.Single(p => p.Key == "npc_sections");
@@ -128,7 +128,7 @@ internal static class FilePresetTests
                 new CatalogEntry { SectionId = "explosive_mobiltank", Kind = CatalogEntryKind.DynamicProp,
                     DisplayName = "Бак", Category = "explosive_props", NativeClass = "S_EXPLO", IsAvailable = true },
                 new CatalogEntry { SectionId = "crate", Kind = CatalogEntryKind.DynamicProp,
-                    DisplayName = "Ящик", Category = "physics_props", NativeClass = "O_PHYSIC", IsAvailable = true },
+                    DisplayName = "Ящик", Category = "non_explosive_props", NativeClass = "O_PHYSIC", IsAvailable = true },
                 new CatalogEntry { SectionId = "story_prop", Kind = CatalogEntryKind.DynamicProp,
                     DisplayName = "Квестовый объект", IsAvailable = false, QuarantineReason = QuarantineReason.StoryOrUnique },
                 new CatalogEntry { SectionId = "ordinary_item", Kind = CatalogEntryKind.Item,
@@ -153,6 +153,52 @@ internal static class FilePresetTests
             DynamicCatalogBinding.Apply(propsCatalog, [rain]);
             Assert(rain.Parameters["prop_sections"] == "explosive_barrel,explosive_gaz_balon",
                 "Catalogue refresh must preserve the user's selected props.");
+            var ordinaryRain = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == ObjectRainCleanup.HandlerId);
+            DynamicCatalogBinding.Apply(propsCatalog, [ordinaryRain]);
+            var ordinarySelection = ordinaryRain.ParameterDefinitions.Single(p => p.Key == "prop_sections");
+            Assert(ordinarySelection.Options.SequenceEqual(["crate"]) && ordinarySelection.Validate("crate") is null &&
+                ordinarySelection.Validate("explosive_barrel") is not null &&
+                ordinaryRain.Parameters["random_object"] == "true" &&
+                ordinaryRain.Parameters["count"] == "9" && ordinaryRain.Parameters["spacing_meters"] == "4" &&
+                ordinaryRain.Parameters["height_meters"] == "50" &&
+                ordinaryRain.ParameterDefinitions.All(p => p.Key != "detonate_on_impact"),
+                "Ordinary rain must filter explosive and quarantined sections and retain the 9/4/50 defaults.");
+            ordinaryRain.Parameters["prop_sections"] = "crate";
+            foreach (var rainPreset in new[] { rain, ordinaryRain })
+            {
+                var countLimit = rainPreset.ParameterDefinitions.Single(parameter => parameter.Key == "count");
+                Assert(countLimit.Validate("999") is null && countLimit.Validate("1000") is not null,
+                    "The maximum rain count in the editor must be 999.");
+                ActionDefinition? savedRain = null;
+                var editor = new ActionEditorViewModel(new(rainPreset), draft =>
+                {
+                    savedRain = draft.Model.Clone();
+                    return Task.CompletedTask;
+                });
+                var checkbox = editor.Draft.Parameters.Single(parameter => parameter.Definition.Key == "random_object");
+                Assert(checkbox.IsBooleanChoice && checkbox.BooleanValue &&
+                    checkbox.Definition.DisplayName == "Один случайный тип на весь дождь",
+                    "The new checkbox matches the default single-type rain.");
+                checkbox.BooleanValue = false;
+                editor.Draft.Parameters.Single(parameter => parameter.Definition.Key == "count").Value = "999";
+                Assert(await editor.SaveAsync() && savedRain is not null &&
+                    savedRain.Parameters["random_object"] == "false" && savedRain.Parameters["count"] == "999",
+                    "Saving the draft lost the unchecked mode or the new maximum.");
+            }
+            var clear = ObjectRainCleanup.CreateCommand();
+            Assert(ObjectRainCleanup.IsCleanupCommand(clear) && clear.CatalogRevision is null &&
+                !clear.SaveBeforeBatch && !clear.SaveAfterBatch && !clear.ShowPdaEffectMessage &&
+                CatalogRevisionEnforcement.Validate(clear, null).IsValid &&
+                !ObjectRainCleanup.IsCleanupCommand(new GameCommand
+                {
+                    ActionId = clear.ActionId, DonationId = "ordinary-donation", Parameters = clear.Parameters
+                }), "The explicit cleanup should work without a catalogue and stay distinct from donation commands.");
+            var speed = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "hardcoon.adb.speed_time");
+            var multiplier = speed.ParameterDefinitions.Single(p => p.Key == "multiplier");
+            Assert(speed.Parameters["multiplier"] == "3" && speed.Parameters["duration_seconds"] == "30" &&
+                multiplier.Validate("1.1") is null && multiplier.Validate("10") is null &&
+                multiplier.Validate("1") is not null && multiplier.Validate("10.1") is not null,
+                "Acceleration must expose the agreed multiplier range and duration default.");
             var pdaMessage = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == DonationDispatcher.PdaMessageHandlerId);
             Assert(pdaMessage.DisplayName == "Отправить сообщение в КПК" &&
                 pdaMessage.ParameterDefinitions.Count == 0 && pdaMessage.Parameters.Count == 0 &&
@@ -1028,9 +1074,9 @@ internal static class FilePresetTests
                     "The unified button is disabled when core and effect scripts are missing.");
                 await settings.InstallBridgeAsync();
                 Assert((await runtime.InspectAddonAsync(unifiedGameRoot)).State == AddonInstallState.Current &&
-                    (await runtime.InspectEffectsAsync(unifiedGameRoot, string.Empty)).InstalledCount == 77 &&
+                    (await runtime.InspectEffectsAsync(unifiedGameRoot, string.Empty)).InstalledCount == 79 &&
                     !settings.CanInstallBridge,
-                    "The unified operation did not install both core and all 77 effect scripts.");
+                    "The unified operation did not install both core and all 79 effect scripts.");
                 Assert(!(await runtime.InspectBridgeAsync(unifiedGameRoot, string.Empty)).CanInstall,
                     "Header update button must be hidden for a verified current installation.");
                 await runtime.AddCatalogExclusionsAsync([new CatalogEntry

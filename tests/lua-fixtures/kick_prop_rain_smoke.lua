@@ -122,7 +122,7 @@ local function fresh(native)
         gas_cylinder=prop("S_EXPLO","dynamics\\barrel.ogf",{["$spawn"]="weapons\\explosive\\gaz_balon",can_take=false,blast="5"}),
         tank=prop("S_EXPLO","dynamics\\barrel.ogf",{["$spawn"]="weapons\\explosive\\mobiltank",can_take=false,blast="5"}),
         powder_can=prop("S_EXPLO","dynamics\\barrel.ogf",{["$spawn"]="weapons\\explosive\\metalcan_powder",can_take=false,blast="5"}),
-        crate=prop("O_PHYSIC","dynamics\\box.ogf"),
+        crate=prop("O_PHYSIC","dynamics\\box.ogf",{["$spawn"]="dynamic_objects\\box\\crate"}),
         absent=prop("S_EXPLO","dynamics\\missing.ogf",barrel),
         fixed=prop("S_EXPLO","dynamics\\barrel.ogf",barrel),
         story=prop("S_EXPLO","dynamics\\barrel.ogf",barrel),
@@ -218,9 +218,17 @@ check(catalog.is_spawn_safe("explosive_barrel_low","dynamic_prop"),"Second barre
 for _,id in ipairs({"fuel_can","gas_cylinder","tank","powder_can"}) do
     check(catalog.is_spawn_safe(id,"dynamic_prop"),"Physical explosive missing from VFS catalogue: "..id)
 end
-for _,id in ipairs({"crate","absent","fixed","story","inventory_explosive"}) do
-    check(not catalog.is_spawn_safe(id,"dynamic_prop"),"Non-explosive or unsafe section admitted: "..id)
+local revision=catalog.snapshot().revision
+local crate=catalog.validate_section({section_id="crate",catalog_revision=revision},"section_id","dynamic_prop")
+check(crate and crate.category=="non_explosive_props","Ordinary prop missing from its own category")
+for _,id in ipairs({"absent","fixed","story","inventory_explosive"}) do
+    check(not catalog.is_spawn_safe(id,"dynamic_prop"),"Unsafe section admitted: "..id)
 end
+local original=settings.explosive_barrel
+settings.explosive_barrel=settings.crate
+check(not catalog.validate_section({section_id="explosive_barrel",catalog_revision=revision},"section_id","dynamic_prop"),
+    "The current INI changed a barrel into an ordinary prop without invalidating the old catalogue entry")
+settings.explosive_barrel=original
 models["dynamics\\barrel.ogf"]=nil
 check(not catalog.validate_section({section_id="explosive_barrel",catalog_revision=catalog.snapshot().revision},"section_id","dynamic_prop"),"Removed VFS resource accepted")
 for _,native in ipairs({true,false}) do
@@ -289,21 +297,30 @@ velocity.y=0;tick();tick();check(saved.adb_kick_v1==nil,"Jump did not resume aft
 fresh(true)
 for _,height in ipairs({"1","501","2.5","nan","inf","1e2"}) do reject("hardcoon.adb.kick",{height_meters=height}) end
 
-fresh(true);launch("hardcoon.adb.prop_rain",rain_params({random_object="false"}))
+local random=math.random
+local draws=0
+fresh(true)
+math.random=function(count) check(count==2,"Selection included unmarked barrels");draws=draws+1;return draws%3==1 and 1 or 2 end
+launch("hardcoon.adb.prop_rain",rain_params({random_object="false"}))
+math.random=random
+check(draws==9,"Unchecked barrel rain must pick a type for every object")
 check(#creates==0,"Rain spawned before ADB after")
 local after=take_save();tick(15)
 check(#creates==2 and placements==0 and detonations==0,"Spawn budget or deferred activation wrong")
 check(creates[1].position.x==6 and creates[1].position.y==70 and creates[1].position.z==26,"50m height / 4m grid defaults wrong")
-check(creates[1].section=="explosive_barrel" and creates[2].section=="explosive_barrel_low","Selection did not cycle")
+check(creates[1].section=="explosive_barrel" and creates[2].section=="explosive_barrel_low","Initial draws were not used")
 local partial=take_save();finish_rain()
 check(#creates==9 and placements==9 and detonations==9,"Sleeping/snapped barrels not positioned, woken and detonated")
+check(creates[3].section=="explosive_barrel_low","Unchecked barrel rain alternated instead of using its random picks")
 for _,o in ipairs(creates) do check(o.body.pos.y==20 and o.body.exploded,"Barrel detonated before impact") end
 creates={};detonations=0;load_save(after);finish_rain();check(#creates==9 and detonations==9,"ADB after did not replay rain")
 creates={};detonations=0;load_save(partial);finish_rain()
 check(#creates==7 and detonations==9,"Partial save duplicated barrels or lost existing tracking")
 local done=take_save();creates={};load_save(done);tick(30);check(#creates==0,"Completed rain replayed")
-fresh(true)
+fresh(true);draws=0
+math.random=function(count) check(count==4,"Unexpected explosive selection");draws=draws+1;return draws end
 launch("hardcoon.adb.prop_rain",rain_params({prop_sections="gas_cylinder,fuel_can,tank,powder_can",count="4",random_object="false"}))
+math.random=random
 tick(15);finish_rain()
 check(#creates==4 and placements==4 and detonations==4,"Restored explosive family did not fall/detonate")
 for i,id in ipairs({"gas_cylinder","fuel_can","tank","powder_can"}) do
@@ -326,10 +343,18 @@ for _,detonate in ipairs({"true","false"}) do
     check(#creates==0 and placements==0,"Reload respawned or lifted an already falling barrel")
     check(detonations==(detonate=="true" and 1 or 0),"Reload lost detonation checkbox or duplicated impact")
 end
-fresh(true);launch("hardcoon.adb.prop_rain",rain_params({count="100",detonate_on_impact="false"}))
+fresh(true);draws=0
+math.random=function(count) check(count==2,"Unexpected barrel selection");draws=draws+1;return 2 end
+launch("hardcoon.adb.prop_rain",rain_params({count="999",detonate_on_impact="false"}))
+math.random=random
+check(draws==1,"Checked barrel rain rerolled the type")
 local plan=copy(saved.adb_prop_rain_v1.slots);ui=true;tick(60);check(#creates==0,"Spawn occurred in inventory")
-ui=false;tick();tick(15);finish_rain();check(#creates==100 and placements==100,"Large rain duplicated or skipped objects")
-for i,o in ipairs(creates) do check(o.section==plan[i].section,"Saved random selection rerolled") end
+ui=false;tick();tick(15);for i=1,60 do tick() end
+check(#creates>100 and #creates<999,"The maximum-size barrel rain did not run in batches")
+load_save(take_save());finish_rain();check(#creates==999 and placements==999,"Large rain duplicated or skipped objects after loading")
+for i,o in ipairs(creates) do
+    check(o.section=="explosive_barrel_low" and o.section==plan[i].section,"Large, checked rain changed the selected type")
+end
 fresh(true);shell_delay=12;launch("hardcoon.adb.prop_rain",rain_params({count="1"}));tick(15)
 tick();check(placements==0,"Touched incomplete client physics");finish_rain();check(detonations==1,"Deferred body forgotten")
 fresh(true);launch("hardcoon.adb.prop_rain",rain_params({count="1"}));tick(15)
@@ -337,7 +362,7 @@ local old=world[101];world[101]=nil
 make_body({id=101,name="different-owner",section=old.section,target=old.target,pos=old.pos})
 finish_rain();check(placements==0 and detonations==0,"Reused ID touched a foreign object")
 fresh(true)
-for _,extra in ipairs({{count="0"},{count="101"},{spacing_meters="0"},{spacing_meters="nan"},{height_meters="501"},
+for _,extra in ipairs({{count="0"},{count="1000"},{spacing_meters="0"},{spacing_meters="nan"},{height_meters="501"},
     {prop_sections="explosive_barrel,explosive_barrel"},{prop_sections="crate"},{prop_sections="inventory_explosive"},
     {prop_sections=""},{catalog_revision="stale"},{random_object="maybe"},{detonate_on_impact="maybe"}}) do
     reject("hardcoon.adb.prop_rain",rain_params(extra))

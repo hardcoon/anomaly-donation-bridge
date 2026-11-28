@@ -31,7 +31,17 @@ local reputation
 local store
 clsid = {stalker=1}
 function IsStalker(_, cls) return cls == clsid.stalker end
-function RegisterScriptCallback(name, fn) cb[name]=fn end
+function RegisterScriptCallback(name, fn)
+    local handlers=cb[name] or {}
+    cb[name]=handlers
+    for index,handler in ipairs(handlers) do
+        if handler==fn then table.remove(handlers,index);break end
+    end
+    handlers[#handlers+1]=fn
+end
+local function emit(name,...)
+    for _,handler in ipairs(cb[name] or {}) do handler(...) end
+end
 function get_object_story_id(id) return id==90 and "quest_npc" or nil end
 function se_load_var(_, _, _) return nil end
 function printf(_, value) logs[#logs+1]=value end
@@ -66,7 +76,7 @@ local function native_death(id,killer)
     local statistic=game_statistics.actor_statistics.killed_companions
     statistic.count=statistic.count+1
     reputation=math.max(-4000,reputation+statistic.rept)
-    cb.npc_on_death_callback(online[id],killer)
+    emit("npc_on_death_callback",online[id],killer)
 end
 
 local function add_npc(id,name)
@@ -148,7 +158,7 @@ local function until_true(condition, message)
     error(message.." "..table.concat(logs," | "))
 end
 local function reload()
-    cb.on_before_load_input()
+    emit("on_before_load_input")
     store=copy(store)
     boot()
     engine.on_game_load()
@@ -168,9 +178,13 @@ local function clues()
     end
     return count
 end
-local function incoming_hit(id,source,blocked)
+local function dispatch_hit(id,source,blocked)
     local damage,flags={draftsman=source,power=14,impulse=8}, {ret_value=not blocked}
-    cb.npc_on_before_hit(online[id],damage,15,flags)
+    emit("npc_on_before_hit",online[id],damage,15,flags)
+    return damage,flags
+end
+local function incoming_hit(id,source,blocked)
+    local damage,flags=dispatch_hit(id,source,blocked)
     assert(damage.power==14 and damage.impulse==8 and flags.ret_value==(not blocked),"participant damage was modified")
     return damage.draftsman
 end
@@ -312,4 +326,61 @@ reload()
 until_true(function() return not round() end,"a saved incomplete roster stayed active")
 assert(spawns==0 and #deaths==0,"an insufficient roster was partially spawned")
 assert(news[#news]:find(cp("В истории не хватило"),1,true))
+
+-- GAMMA checks the source and calculates power in callbacks registered after ADB.
+local allowed_power,blocked_by_mod=6,false
+local function gamma_friendly_fire(npc,damage,_,flags)
+    if damage.draftsman==npc then damage.power,flags.ret_value=0,false end
+end
+local function gamma_damage(_,damage,_,flags)
+    if damage.draftsman==db.actor then
+        damage.power=allowed_power
+        if blocked_by_mod then flags.ret_value=false end
+    end
+end
+local function register_gamma_handlers()
+    RegisterScriptCallback("npc_on_before_hit",gamma_friendly_fire)
+    RegisterScriptCallback("npc_on_before_hit",gamma_damage)
+end
+local function assert_neutralized_hit(id)
+    local damage,flags=dispatch_hit(id,db.actor)
+    assert(damage.power==6 and damage.draftsman==online[id] and damage.impulse==8 and flags.ret_value,
+        "GAMMA must calculate the player's hit before ADB neutralizes attribution")
+    return damage.draftsman
+end
+
+reset(group)
+register_gamma_handlers()
+start(5,60)
+until_true(function() return round().phase=="running" end,"GAMMA round did not start")
+local gamma_traitor=round().people[round().traitor].id
+assert_neutralized_hit(gamma_traitor)
+local outside=dispatch_hit(90,db.actor)
+assert(outside.draftsman==db.actor and outside.power==6,"ordinary NPC damage was changed by ADB")
+allowed_power=0
+local ineffective,accepted=dispatch_hit(gamma_traitor,db.actor)
+assert(ineffective.draftsman==db.actor and ineffective.power==0 and accepted.ret_value,
+    "a zero-damage hit was rewritten")
+allowed_power,blocked_by_mod=6,true
+local blocked,veto=dispatch_hit(gamma_traitor,db.actor)
+assert(blocked.draftsman==db.actor and blocked.power==6 and not veto.ret_value,
+    "a hit vetoed by another callback was rewritten")
+blocked_by_mod=false
+
+emit("on_before_load_input")
+store=copy(store)
+boot()
+register_gamma_handlers()
+engine.on_game_load()
+assert_neutralized_hit(gamma_traitor)
+-- A mod may register during save loading after the bridge's load callback.
+register_gamma_handlers()
+tick()
+native_death(gamma_traitor,assert_neutralized_hit(gamma_traitor))
+tick()
+for _=1,16 do tick() end
+assert(not round() and reputation==240 and logs[#logs]:find(" won",1,true),
+    "the GAMMA hit did not win the restored round and preserve reputation")
+assert(#cb.npc_on_before_hit==3,"re-prioritizing callbacks registered duplicate handlers")
+print("PASS traitor hit order, GAMMA damage, vetoes and re-registration after load")
 print("PASS traitor roster, Cyrillic and Latin names, clues, game-only saves, timed deaths and verdicts")

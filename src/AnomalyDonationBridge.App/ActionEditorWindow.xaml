@@ -28,10 +28,10 @@
                       IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}}">
             <ContentPresenter x:Name="EditorContent" Content="{Binding Draft}" Margin="0,0,12,12" />
         </ScrollViewer>
-        <StackPanel Grid.Row="2" Visibility="{Binding ShowActorBoostReset, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
-            <Button Content="Сбросить параметры к базовым" Click="ResetActorBoost_Click" IsEnabled="{Binding CanResetActorBoost}" HorizontalAlignment="Left" Padding="14,7" />
-            <TextBlock Text="Сбросит прыжок, скорость и переносимый вес к значениям конфигов игры, остановит эффект и очистит старые записи этих параметров ADB." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0" />
-            <TextBlock Text="{Binding ResetStatus}" Foreground="{DynamicResource GoodBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <StackPanel Grid.Row="2" Visibility="{Binding ShowImmediateAction, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
+            <Button Content="{Binding ImmediateActionLabel}" Click="ImmediateAction_Click" IsEnabled="{Binding CanRunImmediateAction}" HorizontalAlignment="Left" Padding="14,7" />
+            <TextBlock Text="{Binding ImmediateActionDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0" />
+            <TextBlock Text="{Binding ImmediateActionStatus}" Foreground="{DynamicResource GoodBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
         </StackPanel>
         <TextBlock Grid.Row="3" Text="{Binding Error}" Foreground="{DynamicResource BadBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <Border Grid.Row="4" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0" Margin="0,10,0,0">

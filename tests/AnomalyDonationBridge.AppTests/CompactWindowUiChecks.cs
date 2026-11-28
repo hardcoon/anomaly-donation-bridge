@@ -44,7 +44,7 @@ internal static class CompactWindowUiChecks
             foreach (var file in Directory.EnumerateFiles(Path.Combine(effects, "gamedata", "scripts"), "*.script"))
                 File.Copy(file, Path.Combine(gameScripts, Path.GetFileName(file)));
             var presets = new FilePresetLoader(effects).Load(game).Presets;
-            Check(presets.Count == 77, "The renderer did not load the 77 actual shipped template headers.");
+            Check(presets.Count == 79, "The renderer did not load the 79 actual shipped template headers.");
             foreach (var preset in presets) model.Presets.Add(new ActionViewModel(preset.Clone(), isPreset: true));
             string[] ids = ["god_mode", "hardcoon.adb.helicopter_companion", "hardcoon.adb.equipment_ammo", "hardcoon.adb.new_life"];
             var amounts = new[] { 31m, 500m, 100m, 1000m };
@@ -71,6 +71,7 @@ internal static class CompactWindowUiChecks
             var wide = (FrameworkElement)window.FindName("WideShell");
             var preferences = new[] { model.ActiveBrowser.SelectedView, model.UserPresetBrowser.SelectedView, model.PresetBrowser.SelectedView };
             CheckDefaultTemplateGrid(window, model, outputDirectory);
+            CheckObjectRainCleanup(window, model);
             foreach (var light in new[] { false, true })
             {
                 ThemeManager.Apply(light, "yellow");
@@ -243,6 +244,25 @@ internal static class CompactWindowUiChecks
             return 0;
         }
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    private static void CheckObjectRainCleanup(MainWindow window, MainViewModel model)
+    {
+        model.SelectedSectionIndex = 2;
+        model.TemplateSearchText = "Дождь из объектов";
+        var root = (FrameworkElement)window.Content;
+        foreach (var size in new[] { new Size(1488, 860), new Size(640, 520) })
+        {
+            Layout(window, size);
+            Check(Find<Button>(root).Any(button => Displayed(button, root) &&
+                button.DataContext is ActionViewModel { HandlerId: ObjectRainCleanup.HandlerId }),
+                "The object rain card did not render at " + size);
+            Check(!Find<Button>(root).Any(button => Displayed(button, root) &&
+                Equals(button.Content, "Удалить созданные объекты")),
+                "Cleanup leaked out of the editor at " + size);
+        }
+        model.ClearTemplateSearch();
+        model.SelectedSectionIndex = 0;
     }
 
     private static void CheckDefaultTemplateGrid(MainWindow window, MainViewModel model, string output)

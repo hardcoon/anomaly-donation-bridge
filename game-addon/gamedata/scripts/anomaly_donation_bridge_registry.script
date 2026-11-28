@@ -331,12 +331,15 @@ function dispatch(action_id, context, params, before_execute)
 		local allowed,reason=btr.passenger_command(action_id,context,params)
 		if not allowed then return "deferred",reason end
 	end
-	-- A strictly scoped, explicit manual recovery command changes only the
-	-- actor parameter defaults. It must work in a Safe Zone as well.
+	-- Explicit recovery can restore actor defaults or clean up the objects
+	-- created by the rain in this save, including inside a Safe Zone.
 	local recovery=action_id=="actor_boost" and descriptor._adb_builtin==true and
 		params.reset_to_defaults=="true"
 	if recovery then
 		for key in pairs(params) do if key~="reset_to_defaults" then recovery=false;break end end
+	end
+	if action_id=="hardcoon.adb.object_rain" and type(descriptor.is_object_rain_cleanup)=="function" then
+		recovery=descriptor.is_object_rain_cleanup(context,params)
 	end
 	if not recovery then
 		local safe_status, safe_reason = safe_zone_check(action_id, context)
