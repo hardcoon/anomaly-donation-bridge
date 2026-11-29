@@ -507,4 +507,86 @@ end
 assert(#match().roster==32 and battle.status()[6]=="32")
 battle.receive({"BATTLE_CANCEL",match_id})
 assert(not match() and battle.status()[2]=="idle")
+
+-- The game graph covers the interior without walking every fine node.
+local original_graph=game_graph
+local anchors={[0]=width*5+5,[1]=width*5+17,[2]=width*17+5,[3]=width*17+17}
+game_graph=function()
+    return {
+        valid_vertex_id=function(_,id) return id<=15 end,
+        accessible=function(_,id) return id~=14 end,
+        vertex=function(_,id)
+            return {
+                level_id=function() return (anchors[id] or id==14) and 14 or 15 end,
+                level_vertex_id=function() return anchors[id] or width*12+12 end
+            }
+        end
+    }
+end
+reset()
+local create=alife_create
+alife_create=function(...)
+    local server,npc=create(...)
+    clients[server.id],db.storage[server.id]=nil,nil
+    later(40,function()
+        clients[server.id],db.storage[server.id]=npc,{object=npc}
+    end)
+    return server
+end
+open(3,"defer")
+join("alice")
+join("boris")
+join("carl")
+tick()
+assert(match().phase=="preparing" and logs[#logs]:find("navigation game_graph",1,true))
+tick()
+for _,entry in ipairs(match().roster) do
+    assert(entry.object and not clients[entry.object.id],"NPC creation waited for the previous client")
+end
+assert(servers[15].parent_id==0,"inventory moved before opponents were ready")
+local created=sequence
+callbacks.on_before_load_input()
+storage=copy(storage)
+load_scripts()
+registry.on_game_load()
+for _=1,12 do tick() end
+assert(sequence==created and match().step=="npc","reload recreated an opponent or skipped readiness")
+wait_until(function() return match().phase=="fighting" end,"parallel preparation never finished")
+assert(servers[15].parent_id==101 and move_count==1)
+alife_create=create
+
+reset()
+alife_create=function(...)
+    if sequence==201 then return nil end
+    return create(...)
+end
+open(3,"defer")
+join("alice")
+join("boris")
+join("carl")
+wait_until(function() return match().phase=="rollback" end,"partial NPC batch did not roll back")
+assert(servers[201] and logs[#logs]:find("participant_spawn_failed",1,true))
+wait_until(function() return not match() end,"partial NPC batch did not finish rollback")
+assert(not servers[201] and servers[15].parent_id==0,"partial NPC batch touched inventory or left an NPC")
+alife_create=create
+
+-- An occupied anchor can lead to a safe point along a different link.
+anchors={[0]=0,[1]=width*width-1}
+reset()
+local links,near=level.vertex_link,level.iterate_nearest
+level.vertex_link=function(id,side)
+    if id==0 and side==1 or id==1 and side==0 then return 4294967295 end
+    return links(id,side)
+end
+level.iterate_nearest=function(p,_,visit)
+    if p.x^2+p.z^2<11^2 then visit(clients[26]) end
+end
+open(1,"continue")
+join("alice")
+wait_until(function() return match().phase=="preparing" end,"no alternative to occupied edge anchor")
+assert(logs[#logs]:find("navigation local_links",1,true),"did not try the links near the blocked anchor")
+for _,p in ipairs(match().points) do assert(p.x^2+p.z^2>=11^2,"selected the occupied anchor") end
+level.vertex_link,level.iterate_nearest,game_graph=links,near,original_graph
+
 print("PASS battle royale opponent counts, appearance selection, VIP marks, victory, F9 and rollback")
+print("PASS game-graph landing, blocked anchor detour and concurrent preparation across reload")

@@ -3,7 +3,7 @@
   "schemaVersion":1,
   "handlerId":"hardcoon.adb.battle_royale",
   "displayName":"Батлл-роял",
-  "description":"Донат, запустивший набор, становится первым соперником. Остальные места заполняют следующие денежные донаты. Герой и соперники с никами зрителей получают лёгкие комплекты и высаживаются на краю локации. Внешность каждого соперника выбирается случайно из отмеченных NPC. Живые соперники отмечаются в КПК. Снаряжение героя хранится в скрытом тайнике, метка появляется после победы. Состав и ход матча записываются в сейв.",
+  "description":"Донат, запустивший набор, становится первым соперником. Остальные места заполняют следующие денежные донаты. Герой и соперники с никами зрителей получают лёгкие комплекты и высаживаются в разных местах локации. Точки для соперников подбираются дальше от места высадки героя. Внешность каждого соперника выбирается случайно из отмеченных NPC. Живые соперники отмечаются в КПК. Снаряжение героя хранится в скрытом тайнике, метка появляется после победы. Состав и ход матча записываются в сейв.",
   "category":"world",
   "cooldownSeconds":0,
   "parameterDefinitions":[
@@ -22,6 +22,8 @@ local OWNER = "adb_battle_royale_owner"
 local NPC_SPOT, LEGACY_NPC_SPOT = "ui_pda2_quest_npc_location", "ui_secondary_task_blink"
 local STASH_SPOT, STASH_HINT = "treasure", "Батл-Роял: Снаряжение"
 local WAIT = "npcx_beh_wait"
+local NAV_NODES_PER_UPDATE, LOCAL_NODES_PER_ANCHOR, LOCAL_SEARCH_LIMIT = 800, 160, 8000
+local NPC_PREPARATION_BATCH = 3
 local TRAVEL = {teleport_random_level=true, ["hardcoon.adb.new_life"]=true, ["hardcoon.adb.new_life_azazel"]=true}
 local READY_MESSAGES = {
     stash="Ждём доступный тайник",
@@ -33,6 +35,7 @@ local READY_MESSAGES = {
 }
 local registered, scan, next_scan, loaded_frame, running, recovery_at, danger_at, exit_check_at
 local pending_transfer, pending_slot, live_members, combat = {}, {}, {}, {}
+local npc_started, npc_ready, step_started = {}, {}, nil
 local move_sent, return_sent
 local hud, hud_signature, retired = nil, nil, {}
 
@@ -336,65 +339,202 @@ local function crowded(p)
     return blocked
 end
 
-local function scan_vertices(actor,count)
-    local origin=point(actor)
-    if not scan then
-        if not common().valid_vertex(origin.vertex) then return nil,true end
-        scan={nodes={origin.vertex},seen={[origin.vertex]=true},index=1,cells={},level=level.name(),
-            x0=origin.x,x1=origin.x,z0=origin.z,z1=origin.z}
-    end
-    for _=1,800 do
-        local id=scan.nodes[scan.index]
-        if not id then break end
-        scan.index=scan.index+1
-        local p=level.vertex_position(id)
-        local cell=math.floor(p.x/14)..":"..math.floor(p.z/14)
-        scan.cells[cell]=scan.cells[cell] or {x=p.x,y=p.y+0.10,z=p.z,vertex=id,game_vertex=origin.game_vertex}
-        scan.x0,scan.x1=math.min(scan.x0,p.x),math.max(scan.x1,p.x)
-        scan.z0,scan.z1=math.min(scan.z0,p.z),math.max(scan.z1,p.z)
-        for direction=0,3 do
-            local linked=level.vertex_link(id,direction)
-            if linked and linked>=0 and linked<0xffffffff and not scan.seen[linked] then
-                for reverse=0,3 do
-                    if level.vertex_link(linked,reverse)==id then
-                        scan.seen[linked]=true
-                        scan.nodes[#scan.nodes+1]=linked
-                        break
-                    end
-                end
-            end
-        end
-    end
-    if scan.index<=#scan.nodes then return nil,false end
-    local rx,rz=(scan.x1-scan.x0)/2,(scan.z1-scan.z0)/2
-    if rx<20 or rz<20 or not scan.seen[origin.vertex] then return nil,true end
-    local cx,cz=(scan.x0+scan.x1)/2,(scan.z0+scan.z1)/2
+local function nav_point(id,game_vertex)
+    local p=level.vertex_position(id)
+    return {x=p.x,y=p.y+.10,z=p.z,vertex=id,game_vertex=game_vertex}
+end
+
+local function cell_key(p)
+    return math.floor(p.x/14)..":"..math.floor(p.z/14)
+end
+
+local function new_grid(origin)
+    return {x0=origin.x,x1=origin.x,z0=origin.z,z1=origin.z,cells={}}
+end
+
+local function record_point(grid,p)
+    local cell=cell_key(p)
+    grid.cells[cell]=grid.cells[cell] or p
+    grid.x0,grid.x1=math.min(grid.x0,p.x),math.max(grid.x1,p.x)
+    grid.z0,grid.z1=math.min(grid.z0,p.z),math.max(grid.z1,p.z)
+end
+
+local function spread_points(grid,origin,count)
+    local size=math.min(grid.x1-grid.x0,grid.z1-grid.z0)
+    local spacing2=math.max(18,math.min(45,size/8))^2
     local candidates={}
-    for _,p in pairs(scan.cells) do
-        if math.max(math.abs(p.x-cx)/rx,math.abs(p.z-cz)/rz)>=0.67 then
-            candidates[#candidates+1]={point=p,score=math.random()}
+    for _,p in pairs(grid.cells) do
+        if distance2(p,origin)>=spacing2 then
+            candidates[#candidates+1]={point=p,nearest2=math.huge,score=math.random()}
         end
     end
     local points={}
-    local spacing=math.max(18,math.min(45,math.min(rx,rz)/4))
     for pick_index=1,count do
         local found
         while not found do
             local best
             for i,candidate in ipairs(candidates) do
-                if not best or candidate.score>candidates[best].score then best=i end
+                if candidate.nearest2>=spacing2 and
+                    (not best or candidate.score>candidates[best].score) then best=i end
             end
-            if not best or pick_index>1 and candidates[best].score<spacing^2 then return nil,true end
+            if not best then return end
             local candidate=table.remove(candidates,best)
             if not crowded(candidate.point) then found=candidate.point end
         end
         points[pick_index]=found
         for _,candidate in ipairs(candidates) do
             local distance=distance2(candidate.point,found)
-            candidate.score=pick_index==1 and distance or math.min(candidate.score,distance)
+            if pick_index==1 then candidate.hero_distance2=distance end
+            candidate.nearest2=math.min(candidate.nearest2,distance)
+            -- Prefer extra distance from the hero while preserving the
+            -- required spacing between every pair on smaller maps.
+            candidate.score=math.min(candidate.nearest2,candidate.hero_distance2/4)
         end
     end
-    return points,true
+    return points
+end
+
+local function linked_back(id,neighbour)
+    for side=0,3 do
+        if level.vertex_link(neighbour,side)==id then return true end
+    end
+    return false
+end
+
+local function linked_vertex(id,direction,seen)
+    local other=level.vertex_link(id,direction)
+    if common().valid_vertex(other) and other~=id and (not seen or not seen[other]) and linked_back(id,other) then
+        return other
+    end
+end
+
+local function start_search(origin)
+    local job={level=level.name(),origin=origin,visits=0,started=now(),method="connected"}
+    if type(game_graph)~="function" then return job end
+    local graph=game_graph()
+    if not graph or type(graph.valid_vertex_id)~="function" or
+        not graph:valid_vertex_id(origin.game_vertex) then return job end
+    local home=graph:vertex(origin.game_vertex)
+    if not home or type(home.level_vertex_id)~="function" then return job end
+    local level_id=home:level_id()
+    if alife():level_name(level_id)~=job.level then return job end
+
+    -- Use the sparse game graph to cover the current map without walking
+    -- the entire fine AI grid.
+    job.level_id,job.graph_index=level_id,0
+    job.anchors,job.candidates,job.anchor_index={},new_grid(origin),1
+    job.method="game_graph"
+    return job
+end
+
+local function add_candidate(job,p)
+    if not job.candidates.cells[cell_key(p)] and not crowded(p) then record_point(job.candidates,p) end
+end
+
+local function collect_anchors(job,origin,count)
+    local graph=game_graph()
+    for _=1,NAV_NODES_PER_UPDATE do
+        local id=job.graph_index
+        if id>=65535 or not graph:valid_vertex_id(id) then
+            local points=spread_points(job.candidates,origin,count)
+            if points then return points,true end
+            job.method="local_links"
+            return nil,false
+        end
+        job.graph_index=id+1
+        local node=graph:vertex(id)
+        if node:level_id()==job.level_id and
+            (type(graph.accessible)~="function" or graph:accessible(id)) then
+            local vertex=node:level_vertex_id()
+            if common().valid_vertex(vertex) then
+                for side=0,3 do
+                    if linked_vertex(vertex,side) then
+                        local p=nav_point(vertex,id)
+                        job.anchors[#job.anchors+1]=p
+                        add_candidate(job,p)
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return nil,false
+end
+
+local function search_anchor_links(job,origin,count)
+    for _=1,NAV_NODES_PER_UPDATE do
+        local anchor=job.anchors[job.anchor_index]
+        if not anchor or job.visits>=LOCAL_SEARCH_LIMIT then
+            return spread_points(job.candidates,origin,count),true
+        end
+        local walk=job.walk or {stack={anchor},seen={[anchor.vertex]=true},visits=0}
+        job.walk=walk
+        local p=table.remove(walk.stack)
+        if not p or walk.visits>=LOCAL_NODES_PER_ANCHOR then
+            job.walk=nil
+            job.anchor_index=job.anchor_index+1
+        else
+            job.visits,walk.visits=job.visits+1,walk.visits+1
+            add_candidate(job,p)
+            local neighbours={}
+            for side=0,3 do
+                local id=linked_vertex(p.vertex,side,walk.seen)
+                if id then
+                    walk.seen[id]=true
+                    local next_point=nav_point(id,anchor.game_vertex)
+                    if distance2(next_point,anchor)<=35^2 then
+                        next_point.score=distance2(next_point,origin)
+                        neighbours[#neighbours+1]=next_point
+                    end
+                end
+            end
+            -- Prefer movement away from the actor and keep alternative
+            -- paths around walls and one-way drops.
+            table.sort(neighbours,function(a,b) return a.score<b.score end)
+            for _,next_point in ipairs(neighbours) do walk.stack[#walk.stack+1]=next_point end
+        end
+    end
+    return nil,false
+end
+
+local function connected_search(job,origin,count)
+    if not job.grid then
+        job.grid=new_grid(job.origin)
+        job.nodes,job.seen,job.index={job.origin.vertex},{[job.origin.vertex]=true},1
+    end
+    for _=1,NAV_NODES_PER_UPDATE do
+        local id=job.nodes[job.index]
+        if not id then break end
+        job.index,job.visits=job.index+1,job.visits+1
+        record_point(job.grid,nav_point(id,origin.game_vertex))
+        for direction=0,3 do
+            local linked=linked_vertex(id,direction,job.seen)
+            if linked then
+                job.seen[linked]=true
+                job.nodes[#job.nodes+1]=linked
+            end
+        end
+    end
+    if job.index<=#job.nodes then return nil,false end
+    if not job.seen[origin.vertex] then return nil,true end
+    return spread_points(job.grid,origin,count),true
+end
+
+local function scan_vertices(actor,count)
+    local origin=point(actor)
+    if not scan then
+        if not common().valid_vertex(origin.vertex) then return nil,true end
+        scan=start_search(origin)
+    end
+    if scan.method=="game_graph" then return collect_anchors(scan,origin,count) end
+    if scan.method=="local_links" then
+        local points,done=search_anchor_links(scan,origin,count)
+        if points or not done then return points,done end
+        scan.anchors,scan.candidates,scan.walk=nil,nil,nil
+        scan.method="connected"
+        return nil,false
+    end
+    return connected_search(scan,origin,count)
 end
 
 local function caches() return treasure_manager and treasure_manager.caches end
@@ -516,12 +656,15 @@ local function prepare(match,actor)
         if not stash then match.waiting="stash";next_scan=now()+5000;return end
         local suits,guns=collect_gear()
         if not suits then match.waiting="equipment";next_scan=now()+5000;return end
-        match.waiting="search"
     end
+    match.waiting="search"
     local points,done=scan_vertices(actor,match.slots+1)
     if not done then return end
+    local search=scan
     scan=nil
     if not points then match.waiting="map";next_scan=now()+5000;return end
+    log(string.format("%s navigation %s level=%s points=%d graph_vertices=%d links_visited=%d elapsed_ms=%d",
+        match.id,search.method,search.level,#points,search.graph_index or 0,search.visits,now()-search.started))
     local stash=find_stash()
     if not stash then match.waiting="stash";next_scan=now()+5000;return end
     local suits,guns=collect_gear()
@@ -538,6 +681,7 @@ local function prepare(match,actor)
     caches()[stash.id]={adb_battle=match.id}
     match.phase,match.step,match.index="preparing","npc",1
     running,exit_check_at=nil,0
+    npc_started,npc_ready,step_started={},{},now()
 end
 
 local function keep_online(obj)
@@ -699,13 +843,35 @@ local function move_items(match,actor,back)
 end
 
 local function set_step(match,step)
+    if step_started then
+        log(string.format("%s preparation %s elapsed_ms=%d",match.id,match.step,now()-step_started))
+    end
     match.step=step
     running=nil
+    step_started=step and now() or nil
 end
 
 local function timeout(key,limit)
     if not running or running.key~=key then running={key=key,start=now(),frame=device().frame} end
     return now()-running.start>=limit
+end
+
+local function prepare_npc(match,index)
+    local entry=match.roster[index]
+    npc_started[index]=npc_started[index] or now()
+    if now()-npc_started[index]>=18000 then error("participant_not_ready index="..index,0) end
+    if not entry.object then spawn(match,entry,match.points[index+1]);return end
+    local obj,npc=owned(entry.object,match.id),client(entry.object)
+    if not obj then error("participant_changed",0) end
+    if not npc then keep_online(obj);return end
+    if not npc:alive() then error("participant_died_during_preparation",0) end
+    if not entry.ready then
+        npc:set_character_community("arena_enemy",0,0)
+        if type(npc.movement_enabled)=="function" then npc:movement_enabled(false) end
+        apply_appearance(npc,entry.visual)
+        entry.ready=true
+    end
+    return gear(match,npc,entry.kit,false)
 end
 
 local function advance_preparation(match,actor)
@@ -714,21 +880,24 @@ local function advance_preparation(match,actor)
         exit_check_at=now()+1000
     end
     if match.step=="npc" then
-        local entry=match.roster[match.index]
-        if not entry then match.items=inventory(actor);set_step(match,"stash");return end
-        if timeout("npc"..match.index,18000) then error("participant_not_ready",0) end
-        if not entry.object then spawn(match,entry,match.points[match.index+1]);return end
-        local obj,npc=owned(entry.object,match.id),client(entry.object)
-        if not obj then error("participant_changed",0) end
-        if not npc then keep_online(obj);return end
-        if not npc:alive() then error("participant_died_during_preparation",0) end
-        if not entry.ready then
-            npc:set_character_community("arena_enemy",0,0)
-            if type(npc.movement_enabled)=="function" then npc:movement_enabled(false) end
-            apply_appearance(npc,entry.visual)
-            entry.ready=true
+        local pending=0
+        for index=match.index,#match.roster do
+            if not npc_ready[index] then
+                npc_ready[index]=prepare_npc(match,index) or nil
+                pending=pending+1
+                if pending==NPC_PREPARATION_BATCH then break end
+            end
         end
-        if gear(match,npc,entry.kit,false) then match.index=match.index+1 end
+        -- Keep the saved index at the first unfinished NPC. The ready flags
+        -- beyond it can be rebuilt from the saved objects and kit on load.
+        while npc_ready[match.index] do
+            npc_ready[match.index],npc_started[match.index]=nil,nil
+            match.index=match.index+1
+        end
+        if match.index>#match.roster then
+            match.items=inventory(actor)
+            set_step(match,"stash")
+        end
     elseif match.step=="stash" then
         if timeout("stash",18000) then error("stash_transfer_timeout",0) end
         if move_items(match,actor,false) then set_step(match,"hero") end
@@ -743,7 +912,8 @@ local function advance_preparation(match,actor)
         if not match.companions_held then put_companions_on_hold(match);match.companions_held=true end
         local target=match.points[1]
         if at(actor,target) then
-            match.phase,match.step,danger_at="fighting",nil,0
+            set_step(match,nil)
+            match.phase,danger_at="fighting",0
         else
             if timeout("move",3500) then error("teleport_timeout",0) end
             if not move_sent then
@@ -781,6 +951,7 @@ local function finish(match,won)
     for _,entry in ipairs(match.roster) do remove_npc_mark(match,entry) end
     state().match=nil
     pending_transfer,pending_slot,live_members,combat={},{},{},{}
+    npc_started,npc_ready,step_started={},{},nil
     move_sent,return_sent,running,recovery_at=nil,nil,nil,0
     log(match.id..(won and " won" or " rolled back"))
 end
@@ -943,7 +1114,9 @@ local function update()
     local match=current()
     if match and match.phase=="preparing" then
         match.phase,running="rollback",nil
-        log(match.id.." preparation "..match.step.." failed: "..tostring(reason))
+        log(string.format("%s preparation %s failed: %s elapsed_ms=%d",
+            match.id,match.step,tostring(reason),step_started and now()-step_started or 0))
+        step_started=nil
     elseif match and match.phase=="recruiting" then
         match.waiting,scan,next_scan="map",nil,now()+5000
         log(reason)
@@ -956,9 +1129,11 @@ local function on_load()
     pcall(hide_hud)
     scan,next_scan,loaded_frame,running,recovery_at,danger_at,exit_check_at=nil,0,device().frame,nil,0,0,0
     pending_transfer,pending_slot,live_members,combat={},{},{},{}
+    npc_started,npc_ready,step_started={},{},nil
     move_sent,return_sent=nil,nil
     local match=current()
     if match then
+        if match.phase=="preparing" then step_started=now() end
         for _,entry in ipairs(match.roster) do
             if entry.object then live_members[entry.object.id]=entry end
             if match.phase=="preparing" then entry.ready=nil end

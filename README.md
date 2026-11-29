@@ -2,9 +2,9 @@
 
 Донаты **DonationAlerts** и **DonateX** запускают настроенные эффекты в S.T.A.L.K.E.R. Anomaly. Встроенный **«Чат зрителей»** объединяет **YouTube, Twitch и VK Видео Live**; сообщения со всех трёх площадок могут участвовать в голосованиях.
 
-**[Скачать программу](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest)** · [Изменения 1.5.6](docs/RELEASE_1.5.6_RU.md)
+**[Скачать программу](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest)** · [Изменения 1.5.7](docs/RELEASE_1.5.7_RU.md)
 
-Windows x64 · Anomaly 1.5.3 · Программа **1.5.6** · Аддон **1.0.199** · 79 файловых шаблонов
+Windows x64 · Anomaly 1.5.3 · Программа **1.5.7** · Аддон **1.0.200** · 79 файловых шаблонов
 
 ## Инструкции
 
