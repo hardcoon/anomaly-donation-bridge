@@ -6,6 +6,9 @@ The YouTube chat reader includes an adapted Google protocol definition and
 the gRPC/Protocol Buffers client libraries. Their separate license terms and
 attributions are included in `_internal/licenses/youtube/`.
 
+The Windows interface uses WPF UI and WPF UI Abstractions. Their MIT license and
+third-party notices are included in `_internal/licenses/wpf-ui/`.
+
 Anomaly Donation Bridge is distributed only under the terms in `LICENSE`.
 Resale and paid distribution are prohibited without prior written permission
 from Hardcoon.

@@ -53,8 +53,8 @@ public partial class ViewerChatView : UserControl, IDisposable
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var icon = new ChatPlatformIcon { Platform = platform, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
         var label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center };
-        var input = new TextBox { Text = value, MinWidth = 90, ToolTip = hint, Tag = hint, Margin = new Thickness(0, 0, 8, 0) };
-        input.Style = (Style)FindResource("ChatLinkInputStyle");
+        var input = new Wpf.Ui.Controls.TextBox { Text = value, MinWidth = 90, ToolTip = hint, PlaceholderText = hint, Margin = new Thickness(0, 0, 8, 0) };
+        input.Style = (Style)FindResource("HintInputStyle");
         var toggle = new Button { MinWidth = 104, Content = "Подключить" };
         var status = new TextBlock { FontSize = 11, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
         status.SetResourceReference(ForegroundProperty, "MutedBrush");

@@ -5,7 +5,7 @@ using AnomalyDonationBridge.App.ViewModels;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class ActionEditorWindow : Window
+public partial class ActionEditorWindow : FluentDialogWindow
 {
     private readonly ActionEditorViewModel _viewModel;
     public ActionEditorWindow(ActionEditorViewModel viewModel, DataTemplate editorTemplate)
@@ -14,7 +14,6 @@ public partial class ActionEditorWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         EditorContent.ContentTemplate = editorTemplate;
-        DarkSystemFrame.Attach(this);
         // Fit the work area (including taskbar) on smaller / scaled displays.
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
     }

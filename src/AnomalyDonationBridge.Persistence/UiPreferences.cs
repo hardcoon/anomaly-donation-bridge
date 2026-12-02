@@ -10,6 +10,7 @@ public sealed record UiPreferences
     // null preserves the existing settings.json light/dark choice until the
     // user explicitly chooses a background in the new presentation picker.
     public bool? UseLightTheme { get; init; }
+    public bool UseTransparencyEffects { get; init; } = true;
     // null keeps every supported currency enabled for existing installations.
     // An explicit empty list disables automatic calculation, not manual prices.
     public List<string>? AutomaticPriceCurrencies { get; init; }

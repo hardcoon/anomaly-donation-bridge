@@ -400,6 +400,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsLightTheme => _runtime.UiPreferences.UseLightTheme ?? _runtime.Settings.UseLightTheme;
     public bool IsBlackTheme => !IsLightTheme;
+    public bool UseTransparencyEffects => _runtime.UiPreferences.UseTransparencyEffects;
     public string ThemeColor => ThemeManager.NormalizeColor(_runtime.UiPreferences.ThemeColor);
     public bool IsRedTheme => ThemeColor == "red";
     public bool IsGreenTheme => ThemeColor == "green";
@@ -641,6 +642,7 @@ public sealed partial class MainViewModel : ObservableObject
             ThemeColor = current.ThemeColor,
             InterfaceScalePercent = current.InterfaceScalePercent,
             UseLightTheme = current.UseLightTheme,
+            UseTransparencyEffects = current.UseTransparencyEffects,
             AutomaticPriceCurrencies = current.AutomaticPriceCurrencies,
             ActiveExportAmountFirst = current.ActiveExportAmountFirst,
             ActiveExportNumberRows = current.ActiveExportNumberRows
@@ -693,27 +695,31 @@ public sealed partial class MainViewModel : ObservableObject
     public Task SetLightThemeAsync(bool useLightTheme) => ChangeThemeAsync(null, useLightTheme);
     public Task SetThemeColorAsync(string color) => ChangeThemeAsync(color, null);
     public Task SetThemeAsync(string color, bool useLightTheme) => ChangeThemeAsync(color, useLightTheme);
+    public Task SetTransparencyEffectsAsync(bool enabled) => ChangeThemeAsync(null, null, enabled);
 
-    private async Task ChangeThemeAsync(string? color, bool? useLightTheme)
+    private async Task ChangeThemeAsync(string? color, bool? useLightTheme, bool? useTransparencyEffects = null)
     {
         await _themeChangeGate.WaitAsync();
         var previousColor = ThemeColor;
         var previousLight = IsLightTheme;
+        var previousTransparency = UseTransparencyEffects;
         try
         {
             var selectedColor = color is null ? previousColor : ThemeManager.NormalizeColor(color);
             var selectedLight = useLightTheme ?? previousLight;
-            if (selectedColor == previousColor && selectedLight == previousLight) return;
-            ThemeManager.Apply(selectedLight, selectedColor);
+            var selectedTransparency = useTransparencyEffects ?? previousTransparency;
+            if (selectedColor == previousColor && selectedLight == previousLight && selectedTransparency == previousTransparency) return;
+            ThemeManager.Apply(selectedLight, selectedColor, selectedTransparency);
             await _runtime.UpdateUiPreferencesAsync(current => current with
             {
                 ThemeColor = selectedColor,
-                UseLightTheme = selectedLight
+                UseLightTheme = selectedLight,
+                UseTransparencyEffects = selectedTransparency
             });
         }
         catch
         {
-            ThemeManager.Apply(previousLight, previousColor);
+            ThemeManager.Apply(previousLight, previousColor, previousTransparency);
             throw;
         }
         finally
@@ -726,7 +732,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RaiseThemeProperties()
     {
         foreach (var name in new[] { nameof(IsLightTheme), nameof(IsBlackTheme), nameof(ThemeColor),
-            nameof(IsRedTheme), nameof(IsGreenTheme), nameof(IsBlueTheme), nameof(IsYellowTheme) })
+            nameof(IsRedTheme), nameof(IsGreenTheme), nameof(IsBlueTheme), nameof(IsYellowTheme), nameof(UseTransparencyEffects) })
             RaisePropertyChanged(name);
     }
     internal void RefreshFromSettings()

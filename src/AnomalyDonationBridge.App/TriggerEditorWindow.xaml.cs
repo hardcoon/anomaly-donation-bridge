@@ -5,14 +5,13 @@ using AnomalyDonationBridge.Core;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class TriggerEditorWindow : Window
+public partial class TriggerEditorWindow : FluentDialogWindow
 {
     private readonly TriggerEditorViewModel _viewModel;
     private readonly CancellationTokenSource _closing = new();
     public TriggerEditorWindow(TriggerEditorViewModel viewModel)
     {
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         _viewModel = viewModel;
         DataContext = viewModel;
     }

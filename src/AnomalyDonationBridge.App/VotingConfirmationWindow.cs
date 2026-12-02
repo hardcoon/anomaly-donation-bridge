@@ -6,22 +6,21 @@ using AnomalyDonationBridge.App.Services;
 namespace AnomalyDonationBridge.App;
 
 // A themed modal window, not a Win32 MessageBox: no system warning icon/sound.
-internal class AppDialogWindow : Window
+internal class AppDialogWindow : FluentDialogWindow
 {
     internal AppDialogWindow(string title, string message, string confirmText, bool confirmation, bool destructive)
     {
         Title = title; Width = 520; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
-        SetResourceReference(BackgroundProperty, "BackgroundBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
-        DarkSystemFrame.Attach(this);
+        SetResourceReference(BackgroundProperty, "DialogSurfaceBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new StackPanel();
-        root.SetResourceReference(Panel.BackgroundProperty, "BackgroundBrush");
+        root.SetResourceReference(Panel.BackgroundProperty, "DialogSurfaceBrush");
         root.Children.Add(new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
         var details = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, LineHeight = 21 };
         details.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var card = new Border { Child = details, Padding = new Thickness(16), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
-        card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush"); card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        var card = new Border { Child = details, Padding = new Thickness(16) };
+        card.SetResourceReference(StyleProperty, "FluentCardStyle");
         root.Children.Add(new ScrollViewer { Content = card, MaxHeight = 480, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
         var cancel = new Button { Content = "Отмена", IsCancel = true, IsDefault = true, MinWidth = 110, Height = 36 };
@@ -31,7 +30,7 @@ internal class AppDialogWindow : Window
         confirm.Click += (_, _) => DialogResult = true;
         if (confirmation) actions.Children.Add(cancel);
         actions.Children.Add(confirm); root.Children.Add(actions);
-        var surface = new Border { Child = root, Padding = new Thickness(24) }; surface.SetResourceReference(Border.BackgroundProperty, "BackgroundBrush"); Content = surface;
+        var surface = new Border { Child = root, Padding = new Thickness(24) }; surface.SetResourceReference(Border.BackgroundProperty, "DialogSurfaceBrush"); Content = surface;
         Loaded += (_, _) => { if (confirmation) cancel.Focus(); else confirm.Focus(); };
     }
 }

@@ -1,6 +1,7 @@
 <UserControl x:Class="AnomalyDonationBridge.App.VotingView"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:local="clr-namespace:AnomalyDonationBridge.App">
     <UserControl.Resources>
         <Style x:Key="VotingAutoFormationButtonStyle" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
@@ -15,7 +16,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="{TemplateBinding Padding}">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="17"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <Border x:Name="Box" Width="17" Height="17" VerticalAlignment="Center" CornerRadius="2"
@@ -37,9 +38,6 @@
                                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ControlHoverBorderBrush}"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -52,8 +50,7 @@
             </CheckBox>
         </DataTemplate>
         <DataTemplate x:Key="VotingGeneratedCommandRowTemplate">
-            <Border Tag="VotingGeneratedCommandRow" MinHeight="48" Margin="0,0,0,6"
-                    Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4">
+            <Border Tag="VotingGeneratedCommandRow" MinHeight="48" Margin="0,0,0,6" Style="{StaticResource FluentCardStyle}">
                 <Grid>
                     <Grid Margin="9,5,9,7">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="99"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>
@@ -97,32 +94,11 @@
             <Setter Property="Height" Value="31" />
             <Setter Property="MinHeight" Value="31" />
             <Setter Property="Padding" Value="7,0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Input" CornerRadius="3"
-                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
-                            <Grid>
-                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False" />
-                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"
-                                           Foreground="{DynamicResource SubtleBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="Text" Value="">
-                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Input" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Placeholder" Property="Visibility" Value="Collapsed" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.55" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        </Style>
+        <Style x:Key="VotingHintInputStyle" TargetType="ui:TextBox" BasedOn="{StaticResource HintInputStyle}">
+            <Setter Property="Height" Value="31" />
+            <Setter Property="MinHeight" Value="31" />
+            <Setter Property="Padding" Value="7,0" />
         </Style>
 
         <Canvas x:Key="VotingBroadcastIcon" x:Shared="False" Width="20" Height="20"
@@ -197,9 +173,9 @@
                     <ControlTemplate TargetType="Button">
                         <Grid Background="Transparent">
                             <Border x:Name="Surface" Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="3" />
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" />
                             <Border x:Name="Hover" Background="{DynamicResource ControlHoverBrush}" IsHitTestVisible="False"
-                                    CornerRadius="3" Opacity="0" />
+                                    CornerRadius="{DynamicResource ControlCornerRadius}" Opacity="0" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               RecognizesAccessKey="True" />
@@ -210,9 +186,6 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Hover" Property="Opacity" Value="0.65" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45" />
@@ -232,7 +205,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Input" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                                BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="{TemplateBinding Padding}">
                             <DockPanel>
                                 <local:VectorIcon DockPanel.Dock="Right" Glyph="&#xE70D;" Width="10" Height="10"
                                            Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -242,9 +215,6 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Input" Property="BorderBrush" Value="{DynamicResource ControlHoverBorderBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Input" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.55" />
@@ -275,9 +245,7 @@
         </Grid>
 
         <DataTemplate x:Key="VotingCommandRowTemplate">
-            <Border x:Name="CommandCard" Tag="VotingCommandRow" MinHeight="54" Margin="0,0,0,6"
-                    Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1" CornerRadius="4">
+            <Border x:Name="CommandCard" Tag="VotingCommandRow" MinHeight="54" Margin="0,0,0,6" Style="{StaticResource FluentCardStyle}">
                 <Grid>
                     <Grid Margin="9,5,9,7">
                         <Grid.ColumnDefinitions>
@@ -289,7 +257,7 @@
                         </Grid.ColumnDefinitions>
                         <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
                                   VerticalAlignment="Center" AutomationProperties.Name="Учитывать команду" />
-                        <TextBox Grid.Column="1" Tag="!команда" Style="{StaticResource VotingInputStyle}" MaxLength="80" Margin="0,0,8,0"
+                        <ui:TextBox Grid.Column="1" PlaceholderText="!команда" Style="{StaticResource VotingHintInputStyle}" MaxLength="80" Margin="0,0,8,0"
                                  VerticalAlignment="Center" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Команда"
                                  Text="{Binding Command, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Grid.Column="2" Style="{StaticResource VotingPresetPickerStyle}" VerticalAlignment="Center"

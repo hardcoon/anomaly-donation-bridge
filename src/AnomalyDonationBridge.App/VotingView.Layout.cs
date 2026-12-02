@@ -13,7 +13,6 @@ public sealed partial class VotingView
     private UIElement Build(bool hostPlayerSeparately)
     {
         var shell = new Grid();
-        shell.SetResourceReference(Panel.BackgroundProperty, "BackgroundBrush");
         _navigationColumn = new ColumnDefinition { Width = new GridLength(182) };
         shell.ColumnDefinitions.Add(_navigationColumn);
         shell.ColumnDefinitions.Add(new ColumnDefinition());
@@ -112,9 +111,8 @@ public sealed partial class VotingView
         navigation.Children.Add(caption);
         navigation.Children.Add(_generalButton);
         navigation.Children.Add(VerticalScroll(_sidebar));
-        var border = new Border { Child = navigation, BorderThickness = new Thickness(0, 0, 1, 0) };
-        border.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-        border.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        var border = new Border { Child = navigation, Background = Brushes.Transparent, Padding = new Thickness(0) };
+        border.SetResourceReference(StyleProperty, "SidebarSurfaceStyle");
         return border;
     }
 
@@ -182,7 +180,6 @@ public sealed partial class VotingView
         _settings.Children.Add(VerticalScroll(BuildSettings()));
         _settingsCard = new Border { Child = _settings, BorderThickness = new Thickness(1, 0, 0, 0) };
         _settingsCard.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-        _settingsCard.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         Grid.SetColumn(_settingsCard, 1);
         columns.Children.Add(_settingsCard);
         return columns;
@@ -335,7 +332,6 @@ public sealed partial class VotingView
     {
         _player.Tag = "VotingPlayer";
         _player.Style = (Style)FindResource("StatusCardStyle");
-        _player.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
         AutomationProperties.SetName(_player, "Сейчас в эфире");
 
         var layout = new Grid { VerticalAlignment = VerticalAlignment.Center };
@@ -353,7 +349,7 @@ public sealed partial class VotingView
         icon.VerticalAlignment = VerticalAlignment.Center;
         icon.Margin = new Thickness(0, 0, 10, 0);
         DockPanel.SetDock(icon, Dock.Left);
-        icon.SetResourceReference(Border.BackgroundProperty, "WarningPanelBrush");
+        icon.SetResourceReference(Border.BackgroundProperty, "TriggerChipBrush");
         icon.SetResourceReference(Border.BorderBrushProperty, "WarningBorderBrush");
         identity.Children.Add(icon);
         _playerTitle.Style = (Style)FindResource("VotingListButtonStyle");
@@ -468,7 +464,7 @@ public sealed partial class VotingView
 
     private static void CompactInput(TextBox input, string name)
     {
-        input.SetResourceReference(StyleProperty, "VotingInputStyle");
+        input.SetResourceReference(StyleProperty, input is Wpf.Ui.Controls.TextBox ? "VotingHintInputStyle" : "VotingInputStyle");
         AutomationProperties.SetName(input, name);
     }
 

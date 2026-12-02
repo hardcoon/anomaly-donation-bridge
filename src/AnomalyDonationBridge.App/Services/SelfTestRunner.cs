@@ -105,7 +105,7 @@ public static class SelfTestRunner
                 await using var runtime = new BridgeRuntime(paths);
                 var viewModel = new MainViewModel(runtime);
                 await viewModel.InitializeAsync();
-                ThemeManager.Apply(viewModel.IsLightTheme, viewModel.ThemeColor);
+                ThemeManager.Apply(viewModel.IsLightTheme, viewModel.ThemeColor, viewModel.UseTransparencyEffects);
                 mainWindow = new MainWindow(viewModel, runtime)
                 {
                     ShowInTaskbar = false,
@@ -331,7 +331,7 @@ public static class SelfTestRunner
         if (comboBox.Template.FindName("PART_Popup", comboBox) is not Popup ||
             comboBox.Template.FindName("DropDownBorder", comboBox) is not Border dropDownBorder ||
             dropDownBorder.Background is not SolidColorBrush popupBrush ||
-            Application.Current.TryFindResource("PanelBrush") is not SolidColorBrush panelBrush ||
+            Application.Current.TryFindResource("FlyoutBrush") is not SolidColorBrush panelBrush ||
             popupBrush.Color != panelBrush.Color)
         {
             throw new InvalidOperationException("The themed ComboBox popup template is unavailable.");

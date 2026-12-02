@@ -11,8 +11,13 @@ public partial class MainWindow
     private ContextMenu? _templateContextMenu;
     private MenuItem? _battleCancelItem;
 
-    internal static MenuItem? BattleCancelItem(MainViewModel model, ActionViewModel action) =>
-        model.CanCancelBattle(action) ? new MenuItem { Header = "Отменить набор", Command = model.CancelBattleCommand } : null;
+    internal static MenuItem? BattleCancelItem(MainViewModel model, ActionViewModel action)
+    {
+        if (!model.CanCancelBattle(action)) return null;
+        var cancel = new MenuItem { Header = "Отменить набор", Command = model.CancelBattleCommand };
+        ButtonVisual.SetGlyph(cancel, "\uE711");
+        return cancel;
+    }
 
     internal ContextMenu? GetTemplateContextMenu(DependencyObject source, out FrameworkElement? target)
     {

@@ -67,6 +67,14 @@ internal static class VotingUiChecks
         Layout(root, 1200, 800);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var list = Field<ListBox>(view, "_commandList");
+        var form = Find<Border>(list).First(row => Equals(row.Tag, "VotingCommandRow"));
+        Check(ReferenceEquals(form.Style, Application.Current.FindResource("FluentCardStyle")) &&
+            form.Background is SolidColorBrush { Color.A: > 0 and < 255 },
+            "Manual voting commands need the same translucent surface as Fluent cards.");
+        var navigation = Find<Button>(root).First(button => Equals(button.Tag, round.CollectionId));
+        Check(navigation.FocusVisualStyle is not null &&
+            navigation.Template.Triggers.OfType<Trigger>().All(trigger => trigger.Property != UIElement.IsKeyboardFocusedProperty),
+            "A pointer click must not show the keyboard focus frame on voting navigation.");
         var realized = Enumerable.Range(0, list.Items.Count)
             .Count(index => list.ItemContainerGenerator.ContainerFromIndex(index) is not null);
         Check(list.Items.Count == 200 && realized is > 0 and < 80 &&
@@ -305,7 +313,7 @@ internal static class VotingUiChecks
             var menuItems = menu.Items.Cast<MenuItem>().ToArray();
             Check(menuItems.Select(item => item.Header).SequenceEqual(new[] { "Продолжить", "Переименовать", "Сбросить", "Удалить" }) &&
                 menuItems[3].Style == window.FindResource("DangerMenuItemStyle") &&
-                ((SolidColorBrush)menuItems[3].Foreground).Color == ((SolidColorBrush)window.FindResource("BadBrush")).Color,
+                ((SolidColorBrush)menuItems[3].Foreground).Color == ((SolidColorBrush)window.FindResource("FeedbackErrorTextBrush")).Color,
                 "Right-click commands or destructive menu styling are wrong");
             Check(Field<string>(window, "_selectedId") == draft.CollectionId, "Opening another vote's context menu switched the editor");
             var otherRoundId = runtime.Voting.SnapshotFor(otherId).Id;

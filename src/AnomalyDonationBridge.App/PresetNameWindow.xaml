@@ -1,9 +1,10 @@
-<Window x:Class="AnomalyDonationBridge.App.PresetNameWindow"
+<local:FluentDialogWindow x:Class="AnomalyDonationBridge.App.PresetNameWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AnomalyDonationBridge.App"
         Width="470" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}">
+        Background="{DynamicResource DialogSurfaceBrush}" Foreground="{DynamicResource TextBrush}">
     <Grid Margin="20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <TextBlock x:Name="PromptText" Text="Название пользовательского шаблона" FontSize="17" FontWeight="SemiBold"
@@ -26,4 +27,4 @@
                     Style="{StaticResource AccentOutlineButtonStyle}" />
         </StackPanel>
     </Grid>
-</Window>
+</local:FluentDialogWindow>

@@ -70,6 +70,13 @@ internal static class VotingGenerationUiChecks
                 var prefix = Field<TextBox>(view, "_generationPrefix");
                 var number = Field<Button>(view, "_generationNumbers");
                 CheckGenerationLayout(view, 2);
+                var fill = Application.Current.FindResource("TriggerChipBrush");
+                var segments = new[] { Field<Button>(view, "_generationActive"), Field<Button>(view, "_generationUser"),
+                    number, Field<Button>(view, "_generationInitials") };
+                Check(segments.All(button => button.BorderThickness == new Thickness(0)) &&
+                    ReferenceEquals(segments[0].Background, fill) &&
+                    segments.Skip(2).Count(button => ReferenceEquals(button.Background, fill)) == 1,
+                    "Source/format selection must remain clear from its fill and have no button outline.");
                 Check(form.ActualHeight < 185, "Wide generation form still consumes too much vertical space");
                 Check(Math.Abs(prefix.TranslatePoint(new Point(), view).Y - number.TranslatePoint(new Point(), view).Y) < 1.1,
                     "Prefix and command format are not aligned");
@@ -251,19 +258,32 @@ internal static class VotingGenerationUiChecks
         var rows = Descendants<Border>(view).Where(border => Equals(border.Tag, "VotingGeneratedCommandRow")).ToArray();
         Check(rows.Length > 0, "Generated rows were not rendered for the contrast check");
         var expected = ((SolidColorBrush)Application.Current.FindResource("TextBrush")).Color;
+        var fallback = ((SolidColorBrush)Application.Current.FindResource("BackgroundBrush")).Color;
         foreach (var row in rows)
         {
+            Check(ReferenceEquals(row.Style, Application.Current.FindResource("FluentCardStyle")) &&
+                row.Background is SolidColorBrush { Color.A: > 0 and < 255 },
+                "Generated commands must use the shared translucent Fluent card style");
             var data = (VotingOptionRow)row.DataContext;
+            var rowBackground = Composite(((SolidColorBrush)row.Background).Color, fallback);
             foreach (var value in new[] { data.Command, data.BindingTitle, data.ShareText })
             {
                 var text = Descendants<TextBlock>(row).First(block => block.Text == value);
                 var foreground = ((SolidColorBrush)text.Foreground).Color;
-                var background = ((SolidColorBrush)(value == data.Command ?
-                    Application.Current.FindResource("InputBrush") : row.Background)).Color;
-                Check(foreground == expected && Contrast(foreground, background) >= 4.5,
+                var background = value == data.Command
+                    ? Composite(((SolidColorBrush)Application.Current.FindResource("InputBrush")).Color, rowBackground)
+                    : rowBackground;
+                Check(foreground == expected && Contrast(Composite(foreground, background), background) >= 4.5,
                     $"Generated text is unreadable: {value}; foreground={foreground}, expected={expected}, background={background}, light={ThemeManager.IsLightTheme}, accent={ThemeManager.ColorKey}");
             }
         }
+    }
+    private static Color Composite(Color foreground, Color background)
+    {
+        byte Channel(byte top, byte below) =>
+            (byte)Math.Round((top * foreground.A + below * (255 - foreground.A)) / 255.0);
+        return Color.FromRgb(Channel(foreground.R, background.R), Channel(foreground.G, background.G),
+            Channel(foreground.B, background.B));
     }
     private static double Contrast(Color foreground, Color background)
     {

@@ -4,7 +4,7 @@ using AnomalyDonationBridge.App.ViewModels;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class CurrencyCalculationSettingsWindow : Window
+public partial class CurrencyCalculationSettingsWindow : FluentDialogWindow
 {
     public CurrencyCalculationSettingsWindow(IEnumerable<string> selectedCurrencies)
     {
@@ -13,7 +13,6 @@ public partial class CurrencyCalculationSettingsWindow : Window
             .Select(code => new CurrencyCalculationOption(code, selected.Contains(code, StringComparer.Ordinal)))
             .ToList();
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         DataContext = this;
     }
 

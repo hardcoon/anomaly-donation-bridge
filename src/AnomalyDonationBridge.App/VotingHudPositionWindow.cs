@@ -45,15 +45,19 @@ internal sealed class VotingHudPositionWindow : Window
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.Children.Add(_preview);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        tools.Children.Add(new TextBlock { Text = "Перетащите HUD", Foreground = Brushes.LightGray, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0,0,12,0), FontSize = 13 });
+        var dragHint = new TextBlock { Text = "Перетащите HUD", VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0,0,12,0), FontSize = 13 };
+        dragHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        tools.Children.Add(dragHint);
         var apply = new Button { Content = "Применить", Height = 32, MinWidth = 100, IsDefault = true };
         var cancel = new Button { Content = "Отмена", Height = 32, MinWidth = 80, Margin = new Thickness(8,0,0,0), IsCancel = true };
         apply.Click += (_, _) => ApplyPosition(); cancel.Click += (_, _) => { DialogResult = false; };
         tools.Children.Add(apply); tools.Children.Add(cancel);
-        _toolbar = new Border { Child = tools, Background = new SolidColorBrush(Color.FromRgb(30,31,30)), CornerRadius = new CornerRadius(4),
+        _toolbar = new Border { Child = tools,
             Padding = new Thickness(10,6,10,6), Margin = new Thickness(0,6,0,0), HorizontalAlignment = HorizontalAlignment.Left,
             Effect = new DropShadowEffect { Color = Colors.Black, Opacity = 1, BlurRadius = 3, ShadowDepth = 1 } };
+        _toolbar.SetResourceReference(StyleProperty, "FluentCardStyle");
+        _toolbar.SetResourceReference(Border.BackgroundProperty, "FlyoutBrush");
         Grid.SetRow(_toolbar,1); _layout.Children.Add(_toolbar); Content = _layout;
         Loaded += (_, _) => PlaceInitially();
         PreviewMouseLeftButtonDown += (_, e) =>

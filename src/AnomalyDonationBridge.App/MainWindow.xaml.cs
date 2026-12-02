@@ -10,7 +10,7 @@ using AnomalyDonationBridge.Core;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private void TemplateSearch_Click(object sender, RoutedEventArgs e)
     {
@@ -91,7 +91,7 @@ public partial class MainWindow : Window
             var decoder = BitmapDecoder.Create(icon, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             ApplicationLogo.Source = decoder.Frames.MaxBy(frame => frame.PixelWidth);
         }
-        DarkSystemFrame.Attach(this);
+        ThemeManager.ApplyWindowBackdrop(this);
         _viewModel = viewModel;
         Closed += (_, _) => _viewModel.CancelTemplateSearch();
         _runtime = runtime;
@@ -286,6 +286,13 @@ public partial class MainWindow : Window
         if (_viewModel is not null && sender is ComboBox { SelectedItem: int scale } &&
             scale != _viewModel.InterfaceScalePercent)
             await ApplyThemeChoiceAsync(() => _viewModel.SetInterfaceScaleAsync(scale));
+    }
+
+    private async void ThemeTransparency_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null && sender is CheckBox { IsChecked: bool enabled } &&
+            enabled != _viewModel.UseTransparencyEffects)
+            await ApplyThemeChoiceAsync(() => _viewModel.SetTransparencyEffectsAsync(enabled));
     }
 
     private async Task ApplyThemeChoiceAsync(Func<Task> apply)

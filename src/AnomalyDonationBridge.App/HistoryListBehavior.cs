@@ -30,21 +30,22 @@ public static class HistoryListBehavior
     internal static ContextMenu BuildMenu(MainViewModel model)
     {
         var menu = new ContextMenu();
-        void Add(string title, ICommand command, string? style = null, string? hint = null)
+        void Add(string title, ICommand command, string glyph, string? style = null, string? hint = null)
         {
             var item = new MenuItem { Header = title, Command = command, ToolTip = hint };
+            ButtonVisual.SetGlyph(item, glyph);
             if (style is not null) item.SetResourceReference(FrameworkElement.StyleProperty, style);
             menu.Items.Add(item);
         }
-        Add("Повторить", model.RetryCommand);
-        Add("Применить мгновенно", model.ApplyQueuedImmediatelyCommand, "SuccessMenuItemStyle",
+        Add("Повторить", model.RetryCommand, "\uE8EE");
+        Add("Применить мгновенно", model.ApplyQueuedImmediatelyCommand, "\uE945", "SuccessMenuItemStyle",
             "Только выделенные события в очереди. Пропускает порядок и паузы; проверки готовности игры сохраняются.");
         menu.Items.Add(new Separator());
-        Add("В исключения", model.AddHistoryExclusionCommand);
-        Add("Обновить", model.RefreshEventsCommand);
+        Add("В исключения", model.AddHistoryExclusionCommand, "\uE8F8");
+        Add("Обновить", model.RefreshEventsCommand, "\uE72C");
         menu.Items.Add(new Separator());
-        Add("Удалить выбранное из очереди", model.RemoveSelectedQueuedCommand, "DangerMenuItemStyle");
-        Add("Очистить очередь", model.ClearQueueCommand, "DangerMenuItemStyle");
+        Add("Удалить выбранное из очереди", model.RemoveSelectedQueuedCommand, "\uE738", "DangerMenuItemStyle");
+        Add("Очистить очередь", model.ClearQueueCommand, "\uE74D", "DangerMenuItemStyle");
         return menu;
     }
 

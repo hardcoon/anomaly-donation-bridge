@@ -14,7 +14,12 @@ public partial class App : Application
 
     // UI renderers load real application resources without starting accounts,
     // IPC, global hotkeys or the crash watchdog when pumping the dispatcher.
-    internal App(bool startRuntime) => _startRuntime = startRuntime;
+    internal App(bool startRuntime)
+    {
+        _startRuntime = startRuntime;
+        InitializeComponent();
+        ThemeManager.Apply(useLightTheme: false);
+    }
 
     private BridgeRuntime? _runtime;
     private TrayIconController? _trayIcon;
@@ -71,7 +76,7 @@ public partial class App : Application
             await viewModel.InitializeAsync();
             _runtime.SettingsChanged += ConfigureCrashRecovery;
             ConfigureCrashRecovery();
-            ThemeManager.Apply(viewModel.IsLightTheme, viewModel.ThemeColor);
+            ThemeManager.Apply(viewModel.IsLightTheme, viewModel.ThemeColor, viewModel.UseTransparencyEffects);
             var window = new MainWindow(viewModel, _runtime);
             MainWindow = window;
             _trayIcon = new TrayIconController(

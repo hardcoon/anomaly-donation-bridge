@@ -1,9 +1,10 @@
-<Window x:Class="AnomalyDonationBridge.App.DonorLaunchWindow"
+<local:FluentDialogWindow x:Class="AnomalyDonationBridge.App.DonorLaunchWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AnomalyDonationBridge.App"
         Title="Запустить от имени донатера" Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}">
+        Background="{DynamicResource DialogSurfaceBrush}" Foreground="{DynamicResource TextBrush}">
     <Grid Margin="20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <StackPanel>
@@ -26,4 +27,4 @@
                     Style="{StaticResource AccentOutlineButtonStyle}" MinWidth="104" Margin="8,0,0,0" />
         </StackPanel>
     </Grid>
-</Window>
+</local:FluentDialogWindow>

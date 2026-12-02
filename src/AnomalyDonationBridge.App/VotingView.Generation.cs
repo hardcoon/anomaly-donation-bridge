@@ -27,7 +27,7 @@ public sealed partial class VotingView
     private readonly Button _generationUser = new() { Content = "Пользовательские" };
     private readonly Button _generationPicker = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly TextBox _generationCount = new() { Text = "2", MaxLength = 2 };
-    private readonly TextBox _generationPrefix = new() { Text = "!", MaxLength = 2, Tag = "Нет" };
+    private readonly Wpf.Ui.Controls.TextBox _generationPrefix = new() { Text = "!", MaxLength = 2, PlaceholderText = "Нет" };
     private readonly Button _generationNumbers = new() { Content = "Цифра" };
     private readonly Button _generationInitials = new() { Content = "Сокращение" };
     private readonly Border _generationHelp = new() { Width = 24, Height = 24, Padding = new Thickness(2), Background = Brushes.Transparent };
@@ -77,8 +77,9 @@ public sealed partial class VotingView
         };
         var popupBody = new DockPanel();
         DockPanel.SetDock(_generationAll, Dock.Top); popupBody.Children.Add(_generationAll); popupBody.Children.Add(_generationChoicesList);
-        var popupBorder = new Border { Child = popupBody, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(3) };
-        popupBorder.SetResourceReference(BackgroundProperty, "PanelBrush"); popupBorder.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
+        var popupBorder = new Border { Child = popupBody, BorderThickness = new Thickness(1), Padding = new Thickness(3) };
+        popupBorder.SetResourceReference(BackgroundProperty, "FlyoutBrush");
+        popupBorder.SetResourceReference(Border.CornerRadiusProperty, "PopupCornerRadius"); popupBorder.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
         _generationChoicesList.SetResourceReference(ForegroundProperty, "TextBrush");
         popupBorder.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
         _generationPopup.Child = popupBorder; _generationPopup.PlacementTarget = _generationPicker;
@@ -90,7 +91,12 @@ public sealed partial class VotingView
     {
         var grid = new Grid { Margin = new Thickness(0, top, 0, 0) };
         grid.ColumnDefinitions.Add(new()); grid.ColumnDefinitions.Add(new());
-        foreach (var button in new[] { left, right }) { button.Height = button.MinHeight = 31; button.Padding = new Thickness(6, 0, 6, 0); }
+        foreach (var button in new[] { left, right })
+        {
+            button.Height = button.MinHeight = 31;
+            button.Padding = new Thickness(6, 0, 6, 0);
+            button.BorderThickness = new Thickness(0);
+        }
         Grid.SetColumn(right, 1); grid.Children.Add(left); grid.Children.Add(right);
         return grid;
     }
@@ -210,11 +216,11 @@ public sealed partial class VotingView
     }
     private static void HighlightGenerationButton(Button button, bool selected)
     {
-        foreach (var property in new[] { BackgroundProperty, ForegroundProperty, BorderBrushProperty }) button.ClearValue(property);
+        button.ClearValue(BackgroundProperty);
+        button.ClearValue(ForegroundProperty);
         if (!selected) return;
-        button.SetResourceReference(BackgroundProperty, "WarningPanelBrush");
+        button.SetResourceReference(BackgroundProperty, "TriggerChipBrush");
         button.SetResourceReference(ForegroundProperty, "AccentForegroundBrush");
-        button.SetResourceReference(BorderBrushProperty, "AccentBrush");
     }
     private string _generationHelpSignature = "";
     private void UpdateGenerationHelp()

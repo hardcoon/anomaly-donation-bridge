@@ -46,9 +46,9 @@ internal static class ViewerChatUiChecks
                 var expandedHeight = ((Border)view.FindName("ConnectionsPanel")).ActualHeight;
                 foreach (var source in sourceRows.Children.OfType<Grid>())
                 {
-                    var input = source.Children.OfType<TextBox>().Single();
-                    var placeholder = (TextBlock)input.Template.FindName("Placeholder", input);
-                    var placeholderStart = placeholder.TransformToAncestor(input).Transform(new Point(0, 0)).X;
+                    var input = source.Children.OfType<Wpf.Ui.Controls.TextBox>().Single();
+                    var placeholder = (TextBlock)input.Template.FindName("PlaceholderTextBox", input);
+                    var placeholderStart = placeholder.TransformToAncestor(input).Transform(new Point(placeholder.Padding.Left, 0)).X;
                     var caretStart = input.GetRectFromCharacterIndex(0).X;
                     Check(input.CaretIndex == 0 && Math.Abs(caretStart - placeholderStart) <= 2.01,
                         $"Link caret does not align with its hint: caret={caretStart}, hint={placeholderStart}");

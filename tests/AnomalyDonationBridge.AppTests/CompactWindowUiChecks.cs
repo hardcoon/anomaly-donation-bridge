@@ -140,7 +140,7 @@ internal static class CompactWindowUiChecks
                     var voting=wideMenu.Items.OfType<MenuItem>().Single(item=>Equals(item.Header,"Добавить в голосование"));
                     Check(ReferenceEquals(voting.CommandParameter,target.DataContext),"Wide voting menu lost the selected template.");
                     foreach(var delete in wideMenu.Items.OfType<MenuItem>().Where(item=>(item.Header as string)?.StartsWith("Удалить",StringComparison.Ordinal)==true))
-                        Check(delete.Foreground is SolidColorBrush brush&&brush.Color==((SolidColorBrush)application.Resources["BadBrush"]).Color,"Wide delete action lost its theme color.");
+                        Check(delete.Foreground is SolidColorBrush brush&&brush.Color==((SolidColorBrush)application.Resources["FeedbackErrorTextBrush"]).Color,"Wide delete action lost its muted warning color.");
                 }
                 model.SelectedSectionIndex=0;Layout(window,new Size(1440,860));
                 Save(root,Path.Combine(outputDirectory,$"regular-{(light?"light":"dark")}.png"));
@@ -286,8 +286,37 @@ internal static class CompactWindowUiChecks
                 button.Content is "Настроить" or "Тест" or "В пользовательские").ToArray();
             Check(columns == expectedColumns && buttons.Length >= expectedColumns * 3 &&
                 buttons.All(ButtonVisual.GetShowLabel),
-                $"Automatic template grid at {width} DIP has {columns} columns or hides button captions.");
-            if (width == defaultWidth) Save(root, Path.Combine(output, "default-template-grid.png"));
+                $"Automatic template grid at {width} DIP has {columns} columns or hides button captions (panel width {panel.ActualWidth:F1}).");
+            if (width == defaultWidth)
+            {
+                var sections = (TabControl)window.FindName("MainSections");
+                var navigation = (Border)sections.Template.FindName("SidebarSurface", sections);
+                var workspace = (Border)sections.Template.FindName("WorkspaceSurface", sections);
+                var gap = workspace.TranslatePoint(new Point(), root).X -
+                    navigation.TranslatePoint(new Point(navigation.ActualWidth, 0), root).X;
+                Check(gap >= 10 && workspace.Background is SolidColorBrush { Color.A: 0 } &&
+                    navigation.Background is SolidColorBrush { Color.A: 0 },
+                    "The sidebar gap or the shared backdrop was lost.");
+                Check(Find<Button>(workspace).Any(button => Displayed(button, root) &&
+                        ReferenceEquals(button.Command, model.RefreshCatalogCommand)),
+                    "The game status card lost its catalog refresh command.");
+                var density = Find<ComboBox>(workspace).Single(combo => Displayed(combo, root));
+                var dropDown = (ToggleButton)density.Template.FindName("DropDownToggle", density);
+                Check(Math.Abs(dropDown.ActualWidth - density.ActualWidth) < 1 &&
+                      Math.Abs(dropDown.ActualHeight - density.ActualHeight) < 1,
+                      "The view selector chevron and hit target do not fill its field.");
+                var promotion = buttons.First(button => Equals(button.Content, "В пользовательские"));
+                Check(promotion.Foreground is SolidColorBrush accent &&
+                    accent.Color == ((SolidColorBrush)Application.Current.Resources["AccentForegroundBrush"]).Color,
+                    "The preset promotion button lost its theme accent.");
+                var row = (CardToolbarPanel)VisualTreeHelper.GetParent(promotion);
+                var children = row.Children.OfType<FrameworkElement>().Where(child => Displayed(child, root)).ToArray();
+                var end = children[^1].TranslatePoint(new Point(children[^1].ActualWidth, 0), row);
+                Check(Math.Abs(end.X - row.ActualWidth) < 1 &&
+                    children.All(child => Math.Abs(child.ActualHeight - promotion.ActualHeight) < 1),
+                    "Card buttons must share one height and fill the action row.");
+                Save(root, Path.Combine(output, "default-template-grid.png"));
+            }
         }
         model.PresetBrowser.SelectedView = savedView;
         model.SelectedSectionIndex = 0;
@@ -456,6 +485,10 @@ internal static class CompactWindowUiChecks
 
     private static void CheckActionMenus(CompactMainView compact,MainViewModel model,Application app,IReadOnlyList<VotingRound> rounds,string output,bool light)
     {
+        Check(compact.Resources["CompactActionSurfaceStyle"] is Style cards &&
+            ReferenceEquals(cards.BasedOn, app.FindResource("FluentCardStyle")) &&
+            app.FindResource("CardBackgroundFillColorDefaultBrush") is SolidColorBrush { Color.A: > 0 and < 255 },
+            "Compact cards must use the same translucent Fluent surface as wide cards.");
         foreach(var action in new[]{model.ActiveActions[0],model.UserPresets[0],model.Presets[0]})
         {
             var menu=compact.BuildActionMenu(action);
@@ -483,7 +516,7 @@ internal static class CompactWindowUiChecks
                 {
                     Check(item.CommandParameter is TriggerRuleViewModel trigger?ReferenceEquals(trigger.Owner,action):ReferenceEquals(item.CommandParameter,action),"A menu command lost its action/price parameter: "+item.Header);
                     if((item.Header as string)?.StartsWith("Удалить",StringComparison.Ordinal)==true)
-                        Check(item.Foreground is SolidColorBrush brush&&brush.Color==((SolidColorBrush)app.Resources["BadBrush"]).Color,"Delete menu item is not styled red.");
+                        Check(item.Foreground is SolidColorBrush brush&&brush.Color==((SolidColorBrush)app.Resources["FeedbackErrorTextBrush"]).Color,"Delete menu item is not styled in muted red.");
                 }
             }
             var copyLabel=action.IsBuiltInPreset?"В пользовательские":action.IsUserPreset?"Сохранить копию":"Сохранить как пользовательский шаблон";
@@ -501,7 +534,8 @@ internal static class CompactWindowUiChecks
             }
             var rows=new StackPanel();
             while(menu.Items.Count>0){var row=menu.Items[0];menu.Items.RemoveAt(0);rows.Children.Add((UIElement)row);}
-            var frame=new Border{Width=320,Padding=new Thickness(4),Background=(Brush)app.Resources["SurfaceBrush"],BorderBrush=(Brush)app.Resources["BorderBrush"],BorderThickness=new Thickness(1),Child=rows};
+            Grid.SetIsSharedSizeScope(rows, true);
+            var frame=new Border{Width=320,Padding=new Thickness(4),Background=(Brush)app.Resources["ContextMenuFillBrush"],BorderBrush=(Brush)app.Resources["BorderBrush"],BorderThickness=new Thickness(1),Child=rows};
             frame.Measure(new Size(320,double.PositiveInfinity));frame.Arrange(new Rect(frame.DesiredSize));frame.UpdateLayout();
             var role=action.IsBuiltInPreset?"builtin":action.IsUserPreset?"user":"active";
             Save(frame,Path.Combine(output,"action-menu-"+role+"-"+(light?"light":"dark")+".png"));
@@ -513,15 +547,33 @@ internal static class CompactWindowUiChecks
         string[] expected=action.IsBuiltInPreset?
             ["В пользовательские","|","Запустить от имени донатера","Добавить в голосование","|","Открыть код"]:
             action.IsUserPreset?
-            ["+ Сумма","В активные","|","Запустить от имени донатера","Добавить в голосование","|","Переименовать","Сохранить копию","Открыть код","|","Удалить пользовательский шаблон"]:
-            ["+ Сумма","Горячая клавиша","|","Запустить от имени донатера","Добавить в голосование","|","Сохранить как пользовательский шаблон","Открыть код","|","Удалить из активных"];
+            ["Сумма","В активные","|","Запустить от имени донатера","Добавить в голосование","|","Переименовать","Сохранить копию","Открыть код","|","Удалить пользовательский шаблон"]:
+            ["Сумма","Горячая клавиша","|","Запустить от имени донатера","Добавить в голосование","|","Сохранить как пользовательский шаблон","Открыть код","|","Удалить из активных"];
         var outline=menu.Items.OfType<FrameworkElement>().Where(item=>item.Visibility==Visibility.Visible)
             .Select(item=>item is Separator?"|":((MenuItem)item).Header?.ToString()??string.Empty).ToArray();
         Check(outline.SequenceEqual(expected),"Template menu differs from the approved order: "+string.Join(" / ",outline));
         var donor=menu.Items.OfType<MenuItem>().Single(item=>Equals(item.Header,"Запустить от имени донатера"));
-        Check(donor.Foreground is SolidColorBrush brush&&brush.Color==((SolidColorBrush)app.Resources["GoodBrush"]).Color,"Manual donor launch is not green in this layout/theme.");
+        Check(donor.Foreground is SolidColorBrush brush&&brush.Color==((SolidColorBrush)app.Resources["FeedbackSuccessTextBrush"]).Color,"Manual donor launch is not styled in muted green.");
         foreach(var delete in menu.Items.OfType<MenuItem>().Where(item=>item.Visibility==Visibility.Visible&&(item.Header as string)?.StartsWith("Удалить",StringComparison.Ordinal)==true))
-            Check(delete.Foreground is SolidColorBrush color&&color.Color==((SolidColorBrush)app.Resources["BadBrush"]).Color,"Delete is not red in the ordered menu.");
+            Check(delete.Foreground is SolidColorBrush color&&color.Color==((SolidColorBrush)app.Resources["FeedbackErrorTextBrush"]).Color,"Delete is not muted red in the ordered menu.");
+        foreach (var item in menu.Items.OfType<MenuItem>().Where(item => item.Visibility == Visibility.Visible))
+        {
+            item.ApplyTemplate();
+            var glyph = item.Header switch
+            {
+                "Сумма" => "\uE710",
+                "В активные" => "\uE8FD",
+                "В пользовательские" or "Сохранить как пользовательский шаблон" => "\uE734",
+                "Переименовать" => "\uE70F",
+                "Добавить в голосование" => "\uEB05",
+                _ => ButtonVisual.GetGlyph(item)
+            };
+            Check(!string.IsNullOrEmpty(glyph) &&
+                item.Template.FindName("ActionIcon", item) is VectorIcon icon && icon.Glyph == glyph &&
+                icon.Visibility == Visibility.Visible &&
+                item.Template.FindName("MenuRow", item) is Border { BorderThickness: { Left: 0, Top: 0, Right: 0, Bottom: 0 } },
+                "Menu row lost its icon or still draws an outline: " + item.Header);
+        }
     }
     private static void CheckDonorDialog(string output,bool light)
     {
@@ -572,6 +624,11 @@ internal static class CompactWindowUiChecks
         {
             host.Show();menu.Opacity=0;menu.PlacementTarget=target;menu.IsOpen=true;Pump();
             Check(menu.IsLoaded,"Context menu did not load.");
+            Check(menu.Template.FindName("MenuSurface", menu) is FrostedMenuSurface root && UsesMatteFill(root),
+                "The context menu is not using the shared flyout material.");
+            Check(PresentationSource.FromVisual(menu) is System.Windows.Interop.HwndSource source &&
+                source.CompositionTarget?.BackgroundColor.A == 0,
+                "A solid popup window would obscure the translucent context-menu material.");
             foreach(var parent in menu.Items.OfType<MenuItem>().Where(item=>item.HasItems).ToArray()) Open(parent);
         }
         finally{menu.IsOpen=false;host.Close();menu.Opacity=1;menu.PlacementTarget=previousTarget;}
@@ -585,10 +642,14 @@ internal static class CompactWindowUiChecks
             {
                 item.IsSubmenuOpen=true;Pump();
                 Check(popup.IsOpen&&Find<MenuItem>(surface).Any(),"Submenu opens without visible item containers: "+item.Header);
+                Check(surface is FrostedMenuSurface background && UsesMatteFill(background),
+                    "Submenus are not using the same flyout material as the main menu.");
                 foreach(var child in item.Items.OfType<MenuItem>().Where(child=>child.HasItems).ToArray()) Open(child);
             }
             finally{item.IsSubmenuOpen=false;Pump();surface.Opacity=1;}
         }
+        static bool UsesMatteFill(FrostedMenuSurface surface) => surface.Background is ImageBrush ||
+            ReferenceEquals(surface.Background, Application.Current.FindResource("ContextMenuFillBrush"));
     }
     private static void SetPresentation(MainViewModel model,string property,string value)=>typeof(MainViewModel).GetProperty(property)!.SetValue(model,value);
     private static void Pump()=>Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);

@@ -1,19 +1,16 @@
 <UserControl x:Class="AnomalyDonationBridge.App.CompactMainView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:local="clr-namespace:AnomalyDonationBridge.App"
              xmlns:vm="clr-namespace:AnomalyDonationBridge.App.ViewModels"
              x:Name="CompactRoot" FontFamily="Segoe UI" FontSize="13"
-             Foreground="{DynamicResource TextBrush}" Background="{DynamicResource BackgroundBrush}">
+             Foreground="{DynamicResource TextBrush}" Background="Transparent">
     <UserControl.Resources>
         <local:CompactExtraPricesConverter x:Key="ExtraPrices" />
         <local:CompactVisiblePricesConverter x:Key="VisiblePrices" />
         <local:HistoryStatusMarkerConverter x:Key="CompactHistoryStatusMarker" />
-        <Style x:Key="CompactActionSurfaceStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="3" />
-        </Style>
+        <Style x:Key="CompactActionSurfaceStyle" TargetType="Border" BasedOn="{StaticResource FluentCardStyle}" />
         <Style x:Key="CompactIconStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
             <Setter Property="Width" Value="32" /><Setter Property="Height" Value="32" />
             <Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="4" />
@@ -45,13 +42,12 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
                 <Border x:Name="GroupSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="3">
+                        BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource ControlCornerRadius}">
                     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                 </Border>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="GroupSurface" Property="Background" Value="{DynamicResource ControlHoverBrush}" /></Trigger>
                     <Trigger Property="IsPressed" Value="True"><Setter TargetName="GroupSurface" Property="Background" Value="{DynamicResource PanelAltBrush}" /></Trigger>
-                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="GroupSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
                     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
@@ -74,33 +70,32 @@
         <Style x:Key="CompactNavigationStyle" TargetType="ToggleButton">
             <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="Padding" Value="10,7" /><Setter Property="Margin" Value="0,1" />
-            <Setter Property="Cursor" Value="Hand" /><Setter Property="MinHeight" Value="38" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" /><Setter Property="MinHeight" Value="38" /><Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-                <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2,0,0,0" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2,0,0,0" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="{TemplateBinding Padding}">
                     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                 </Border>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource TabHoverBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
-                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource TriggerChipBrush}" /><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
-                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
+                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource NavigationSelectionBrush}" /><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
             <Style.Triggers><DataTrigger Binding="{Binding IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False"><Setter Property="Padding" Value="0,9" /><Setter Property="HorizontalContentAlignment" Value="Center" /></DataTrigger></Style.Triggers>
         </Style>
         <Style x:Key="CompactHistoryItemStyle" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="Background" Value="Transparent" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" />
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
                 <Border x:Name="ItemSurface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2,0,0,0" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Stretch" /></Border>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource PanelAltBrush}" /></Trigger>
-                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource TriggerChipBrush}" /><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
-                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource HistoryRowSelectedBrush}" /><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
             <Style.Triggers>
-                <Trigger Property="ItemsControl.AlternationIndex" Value="1"><Setter Property="Background" Value="{DynamicResource PanelBrush}" /></Trigger>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1"><Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" /></Trigger>
             </Style.Triggers>
         </Style>
         <DataTemplate x:Key="SmallActionRow" DataType="{x:Type vm:ActionViewModel}">
@@ -119,7 +114,7 @@
                                 <TextBlock Text="⠿" Foreground="{DynamicResource MutedBrush}" Margin="0,0,3,0" /><TextBlock Text="{Binding SequenceOrdinal}" Foreground="{DynamicResource AccentForegroundBrush}" FontFamily="Consolas" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Description}">
+                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0">
                             <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
                                 <DataTrigger Binding="{Binding IsPreset}" Value="False"><Setter Property="Cursor" Value="SizeAll" /></DataTrigger>
                             </Style.Triggers></Style></TextBlock.Style>
@@ -138,9 +133,9 @@
                                     Command="{Binding DataContext.TestCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                     IsEnabled="{Binding CanTest}" ToolTip="{Binding AvailabilityHint}" ToolTipService.ShowOnDisabled="True" />
                         <Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Content="+ Сумма" Padding="6,4" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}" Command="{Binding DataContext.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                <Button local:ButtonVisual.Glyph="&#xE734;" Content="В пользовательские" Padding="6,4" Style="{StaticResource AccentOutlineButtonStyle}" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource BoolToVisibility}}" Command="{Binding DataContext.SaveAsUserPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                <Button local:ButtonVisual.Glyph="&#xE8FD;" Content="В активные" Padding="6,4" Style="{StaticResource AccentOutlineButtonStyle}" Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}" Command="{Binding DataContext.AddFromPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                <Button Content="⋯" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Click="ActionMenu_Click" Style="{StaticResource GhostButtonStyle}" Padding="0" MinHeight="28" Width="28" VerticalAlignment="Center" AutomationProperties.Name="Другие действия шаблона" ToolTip="Другие действия" /></local:CardToolbarPanel>
+                <Button local:ButtonVisual.Glyph="&#xE734;" Content="В пользовательские" Padding="6,4" Style="{StaticResource PresetPromotionButtonStyle}" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource BoolToVisibility}}" Command="{Binding DataContext.SaveAsUserPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                <Button local:ButtonVisual.Glyph="&#xE8FD;" Content="В активные" Padding="6,4" Style="{StaticResource PresetPromotionButtonStyle}" Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}" Command="{Binding DataContext.AddFromPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                <Button Content="⋯" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Click="ActionMenu_Click" Style="{StaticResource GhostButtonStyle}" Padding="0" Width="32" AutomationProperties.Name="Другие действия шаблона" ToolTip="Другие действия" /></local:CardToolbarPanel>
                     </Grid>
                 </Border>
             </Border>
@@ -199,9 +194,11 @@
             </ContentControl>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid Margin="0,8,8,4">
+    <Grid Margin="0,0,8,8">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Border Grid.Row="1" Grid.RowSpan="5" Grid.Column="1" Style="{StaticResource WorkspaceSurfaceStyle}"
+                IsHitTestVisible="False" />
         <Grid Grid.ColumnSpan="2" Margin="14,0,0,9">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Image x:Name="SmallLogo" Width="26" Height="26" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality" /><TextBlock x:Name="BrandName" Text="ADB" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
@@ -210,25 +207,25 @@
                 <Button Click="Profiles_Click" Style="{StaticResource CompactIconStyle}" ToolTip="Профили" AutomationProperties.Name="Профили"><local:VectorIcon Glyph="&#xE77B;" Width="15" Height="15" /></Button>
             </StackPanel>
         </Grid>
-        <Grid x:Name="SectionStatusPanel" Grid.Row="1" Grid.Column="1" Margin="0,0,0,7"
+        <Grid x:Name="SectionStatusPanel" Grid.Row="1" Grid.Column="1" Margin="8,8,8,7"
               Visibility="{Binding ShowSectionStatus, Converter={StaticResource BoolToVisibility}}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="32" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Button x:Name="StatusButton" Click="Status_Click" Style="{StaticResource GhostButtonStyle}" Padding="0,4" MinHeight="28" HorizontalContentAlignment="Stretch" ToolTip="Состояние подключений" AutomationProperties.Name="Состояние подключений">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><local:VectorIcon Glyph="&#xE701;" Width="13" Height="13" Foreground="{DynamicResource AccentForegroundBrush}" Margin="0,0,7,0" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding DonationStatus}" FontSize="12" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
             <Button Grid.Column="1" Click="Status_Click" Style="{StaticResource GhostButtonStyle}" Padding="4" MinHeight="28" HorizontalContentAlignment="Stretch" ToolTip="{Binding GameStatus}"><TextBlock Text="{Binding GameStatus}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentForegroundBrush}" /></Button>
-            <Button Grid.Column="2" Content="↻" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Command="{Binding RefreshCatalogCommand}" IsEnabled="{Binding CanRefreshCatalog}" Style="{StaticResource GhostButtonStyle}" Padding="2" Width="28" Height="28" MinHeight="0" ToolTip="Обновить каталог игры" AutomationProperties.Name="Обновить каталог игры" />
-            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"><TextBlock Text="Обработка" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" /><CheckBox IsChecked="{Binding Armed, Mode=TwoWay}" IsEnabled="{Binding CanArm}" Style="{StaticResource SwitchCheckBoxStyle}" ToolTip="{Binding ArmHint}" AutomationProperties.Name="Обработка донатов" /></StackPanel>
+            <Button Grid.Column="2" Content="↻" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Command="{Binding RefreshCatalogCommand}" IsEnabled="{Binding CanRefreshCatalog}" Style="{StaticResource GhostButtonStyle}" Padding="2" Width="28" Height="28" MinHeight="0" ToolTip="Обновить каталог игры" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Обновить каталог игры" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"><TextBlock Text="Обработка" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" /><ui:ToggleSwitch IsChecked="{Binding Armed, Mode=TwoWay}" IsEnabled="{Binding CanArm}" Style="{StaticResource FluentSwitchStyle}" ToolTip="{Binding ArmHint}" AutomationProperties.Name="Обработка донатов" /></StackPanel>
             <Popup x:Name="StatusPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=StatusButton}" VerticalOffset="5" StaysOpen="False" AllowsTransparency="True">
-                <Border Width="340" Padding="14" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="4" TextElement.Foreground="{DynamicResource TextBrush}">
+                <Border Width="340" Padding="14" Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{DynamicResource PopupCornerRadius}" TextElement.Foreground="{DynamicResource TextBrush}">
                     <StackPanel><TextBlock Text="{Binding DonationStatus}" TextWrapping="Wrap" /><TextBlock Text="{Binding GameStatus}" TextWrapping="Wrap" Margin="0,10,0,3" /><TextBlock Text="{Binding CatalogStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text="{Binding ExtensionStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" /><TextBlock Text="{Binding ProcessingStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,10,0,0" /></StackPanel>
                 </Border>
             </Popup>
         </Grid>
-        <ContentControl x:Name="VotingPlayerHost" Grid.Row="1" Grid.Column="1" Margin="0,0,0,7"
+        <ContentControl x:Name="VotingPlayerHost" Grid.Row="1" Grid.Column="1" Margin="8,8,8,7"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                         Visibility="{Binding ShowVotingPlayer, Converter={StaticResource BoolToVisibility}}" />
-        <StackPanel Grid.Row="2" Grid.Column="1">
+        <StackPanel Grid.Row="2" Grid.Column="1" Margin="8,0,8,0">
             <Button Content="{Binding BridgeUpdateButtonText}" Command="{Binding InstallBridgeCommand}" Visibility="{Binding ShowBridgeUpdate, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource AccentOutlineButtonStyle}" ToolTip="{Binding BridgeUpdateHint}" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,7" />
             <Border Visibility="{Binding ShowSectionStatus, Converter={StaticResource BoolToVisibility}}">
                 <ProgressBar Height="3" Margin="0,0,0,5" Maximum="100" Value="{Binding CatalogProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsCatalogProgressIndeterminate}" Visibility="{Binding IsCatalogSynchronizing, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding CatalogProgressText}" />
@@ -278,13 +275,13 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="3" Grid.Column="1" Margin="0,6,0,8" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
+        <Grid Grid.Row="3" Grid.Column="1" Margin="8,6,8,8" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Border x:Name="CompactSearch" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="3" Width="220" Height="32" VerticalAlignment="Top" HorizontalAlignment="Left" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
+            <Border x:Name="CompactSearch" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Width="220" Height="32" VerticalAlignment="Top" HorizontalAlignment="Left" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Button x:Name="SmallSearchButton" Click="Search_Click" Style="{StaticResource GhostButtonStyle}" Padding="0" MinHeight="0" ToolTip="Поиск · Ctrl+F" AutomationProperties.Name="Перейти к поиску шаблонов"><local:VectorIcon Glyph="&#xE721;" Width="15" Height="15" /></Button>
-                    <Grid Grid.Column="1"><TextBox x:Name="SmallSearchInput" Text="{Binding TemplateSearchText, UpdateSourceTrigger=PropertyChanged}" MaxLength="160" BorderThickness="0" Background="Transparent" Padding="2,3" MinWidth="0" MinHeight="0" VerticalContentAlignment="Center" AutomationProperties.Name="Поиск по названию шаблона" /><TextBlock Text="{Binding TemplateSearchHint}" IsHitTestVisible="False" Foreground="{DynamicResource MutedBrush}" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding TemplateSearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+                    <Grid Grid.Column="1"><TextBox x:Name="SmallSearchInput" Text="{Binding TemplateSearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFieldInputStyle}" MaxLength="160" BorderThickness="0" Background="Transparent" Padding="2,3" MinWidth="0" MinHeight="0" VerticalContentAlignment="Center" AutomationProperties.Name="Поиск по названию шаблона" /><TextBlock Text="{Binding TemplateSearchHint}" IsHitTestVisible="False" Foreground="{DynamicResource MutedBrush}" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding TemplateSearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
                     <Button x:Name="SmallClearSearchButton" Grid.Column="2" Content="×" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Click="ClearSearch_Click" IsEnabled="{Binding HasTemplateSearchText}" Style="{StaticResource GhostButtonStyle}" Padding="5,0" MinHeight="0" ToolTip="Очистить поиск · Esc" AutomationProperties.Name="Очистить поиск и сбросить фильтр" />
                 </Grid>
             </Border>
@@ -299,7 +296,7 @@
                 <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
         </Grid>
-        <Grid Grid.Row="4" Grid.Column="1" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
+        <Grid Grid.Row="4" Grid.Column="1" Margin="8,0,8,8" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
             <ItemsControl x:Name="SmallActionsList" ItemsSource="{Binding VisibleItems, ElementName=CompactRoot}" Margin="0,0,4,0" AlternationCount="2"
                           local:ActivePriceDrag.IsEnabled="{Binding IsActiveSection, ElementName=CompactRoot}"
                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -317,7 +314,7 @@
             </ItemsControl>
             <TextBlock Text="Ничего не найдено" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding ElementName=SmallActionsList, Path=HasItems}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger><DataTrigger Binding="{Binding IsTemplateBrowserUpdating}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
         </Grid>
-        <Grid Grid.Row="3" Grid.RowSpan="2" Grid.Column="1" Visibility="{Binding IsHistorySection, ElementName=CompactRoot, Converter={StaticResource BoolToVisibility}}" Margin="0,6,0,0">
+        <Grid Grid.Row="3" Grid.RowSpan="2" Grid.Column="1" Visibility="{Binding IsHistorySection, ElementName=CompactRoot, Converter={StaticResource BoolToVisibility}}" Margin="8,6,8,8">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -330,7 +327,7 @@
                     <Button Content="&#xE74D;" Command="{Binding ClearQueueCommand}" Style="{StaticResource CompactHistoryCommandStyle}" ToolTip="Очистить очередь" AutomationProperties.Name="Очистить очередь" />
                 </StackPanel>
             </Grid>
-            <ListBox x:Name="SmallHistoryList" Grid.Row="1" ItemsSource="{Binding History}" SelectionMode="Extended" local:HistoryListBehavior.IsEnabled="True" AlternationCount="2" Background="Transparent" Foreground="{DynamicResource TextBrush}" ItemContainerStyle="{StaticResource CompactHistoryItemStyle}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+            <ListBox x:Name="SmallHistoryList" Grid.Row="1" ItemsSource="{Binding History}" SelectionMode="Extended" local:HistoryListBehavior.IsEnabled="True" AlternationCount="2" Background="Transparent" Foreground="{DynamicResource TextBrush}" ItemContainerStyle="{StaticResource CompactHistoryItemStyle}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemTemplate><DataTemplate>
                     <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="6,8">
                         <StackPanel>
@@ -359,7 +356,7 @@
             </ListBox>
         </Grid>
         <ContentControl x:Name="VotingHost" Grid.Row="3" Grid.RowSpan="2" Grid.Column="1"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        Margin="8,0,8,8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <ContentControl.Style><Style TargetType="ContentControl">
                 <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers><DataTrigger Binding="{Binding SelectedSectionIndex}" Value="{x:Static vm:MainViewModel.VotingSectionIndex}">
@@ -368,7 +365,7 @@
             </Style></ContentControl.Style>
         </ContentControl>
         <ContentControl x:Name="ViewerChatHost" Grid.Row="3" Grid.RowSpan="2" Grid.Column="1"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        Margin="8,0,8,8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <ContentControl.Style><Style TargetType="ContentControl">
                 <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers><DataTrigger Binding="{Binding SelectedSectionIndex}" Value="{x:Static vm:MainViewModel.ViewerChatSectionIndex}">
@@ -377,7 +374,7 @@
             </Style></ContentControl.Style>
         </ContentControl>
         <ContentControl x:Name="SettingsHost" Grid.Row="3" Grid.RowSpan="2" Grid.Column="1"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        Margin="8,0,8,8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <ContentControl.Style><Style TargetType="ContentControl">
                 <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers><DataTrigger Binding="{Binding SelectedSectionIndex}" Value="{x:Static vm:MainViewModel.SettingsSectionIndex}">
@@ -385,7 +382,7 @@
                 </DataTrigger></Style.Triggers>
             </Style></ContentControl.Style>
         </ContentControl>
-        <Grid Grid.Row="5" Grid.Column="1" Margin="0,4,0,0" MinHeight="14">
+        <Grid Grid.Row="5" Grid.Column="1" Margin="8,4,8,3" MinHeight="14">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <TextBlock Text="{Binding Notice}" FontSize="11" Foreground="{DynamicResource AccentForegroundBrush}"
                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" VerticalAlignment="Center" />

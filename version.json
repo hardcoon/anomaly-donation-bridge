@@ -1,6 +1,6 @@
 {
   "product": "Anomaly Donation Bridge",
-  "appVersion": "1.5.7",
+  "appVersion": "1.6.0",
   "addonVersion": "1.0.200",
   "protocolVersion": 1,
   "pipeName": "AnomalyDonationBridge.v1",

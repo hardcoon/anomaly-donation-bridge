@@ -176,12 +176,16 @@ public partial class CompactMainView : UserControl
         menu.IsOpen = true;
     }
 
-    private static MenuItem CommandItem(string label, ICommand command, object? parameter = null) =>
-        new() { Header = label, Command = command, CommandParameter = parameter };
+    private static MenuItem CommandItem(string label, ICommand command, object? parameter = null, string glyph = "")
+    {
+        var item = new MenuItem { Header = label, Command = command, CommandParameter = parameter };
+        ButtonVisual.SetGlyph(item, glyph);
+        return item;
+    }
 
     private static MenuItem DeleteItem(string label, ICommand command, object parameter)
     {
-        var item = CommandItem(label, command, parameter);
+        var item = CommandItem(label, command, parameter, "\uE74D");
         item.SetResourceReference(StyleProperty, "DangerMenuItemStyle");
         return item;
     }
@@ -237,30 +241,31 @@ public partial class CompactMainView : UserControl
         if (_model is null) return menu;
         if (MainWindow.BattleCancelItem(_model, action) is { } cancel) menu.Items.Add(cancel);
         if (action.IsBuiltInPreset)
-            menu.Items.Add(CommandItem("В пользовательские", _model.SaveAsUserPresetCommand, action));
+            menu.Items.Add(CommandItem("В пользовательские", _model.SaveAsUserPresetCommand, action, "\uE734"));
         else
         {
-            menu.Items.Add(CommandItem("+ Сумма", _model.AddTriggerCommand, action));
-            if (action.IsUserPreset) menu.Items.Add(CommandItem("В активные", _model.AddFromPresetCommand, action));
-            else menu.Items.Add(CommandItem("Горячая клавиша", _model.AddPresetHotkeyCommand, action));
+            menu.Items.Add(CommandItem("Сумма", _model.AddTriggerCommand, action, "\uE710"));
+            if (action.IsUserPreset) menu.Items.Add(CommandItem("В активные", _model.AddFromPresetCommand, action, "\uE8FD"));
+            else menu.Items.Add(CommandItem("Горячая клавиша", _model.AddPresetHotkeyCommand, action, "\uE765"));
         }
         menu.Items.Add(new Separator());
-        var donor = CommandItem("Запустить от имени донатера", _model.RunAsDonorCommand, action);
+        var donor = CommandItem("Запустить от имени донатера", _model.RunAsDonorCommand, action, "\uE768");
         donor.SetResourceReference(StyleProperty, "SuccessMenuItemStyle");
         menu.Items.Add(donor);
         var voting = new MenuItem { Header = "Добавить в голосование", CommandParameter = action };
+        ButtonVisual.SetGlyph(voting, "\uEB05");
         voting.Items.Add(new MenuItem { Header = "Выберите голосование", IsEnabled = false });
         voting.SubmenuOpened += (sender, args) => OwnerWindow?.PrepareCompactVotingTargets(sender, args);
         menu.Items.Add(voting);
         menu.Items.Add(new Separator());
         if (action.IsUserPreset)
         {
-            menu.Items.Add(CommandItem("Переименовать", _model.RenameUserPresetCommand, action));
-            menu.Items.Add(CommandItem("Сохранить копию", _model.SaveAsUserPresetCommand, action));
+            menu.Items.Add(CommandItem("Переименовать", _model.RenameUserPresetCommand, action, "\uE70F"));
+            menu.Items.Add(CommandItem("Сохранить копию", _model.SaveAsUserPresetCommand, action, "\uE8C8"));
         }
         else if (!action.IsPreset)
-            menu.Items.Add(CommandItem("Сохранить как пользовательский шаблон", _model.SaveAsUserPresetCommand, action));
-        menu.Items.Add(CommandItem("Открыть код", _model.CodeCommand, action));
+            menu.Items.Add(CommandItem("Сохранить как пользовательский шаблон", _model.SaveAsUserPresetCommand, action, "\uE734"));
+        menu.Items.Add(CommandItem("Открыть код", _model.CodeCommand, action, "\uE943"));
         if (action.IsUserPreset)
         {
             menu.Items.Add(new Separator());
@@ -289,8 +294,8 @@ public partial class CompactMainView : UserControl
     {
         var menu = new ContextMenu();
         if (_model is null) return menu;
-        menu.Items.Add(CommandItem("+ Сумма для всей группы", _model.AddPriceGroupTriggerCommand, group));
-        menu.Items.Add(CommandItem("Переименовать группу", _model.RenamePriceGroupCommand, group));
+        menu.Items.Add(CommandItem("Сумма для всей группы", _model.AddPriceGroupTriggerCommand, group, "\uE710"));
+        menu.Items.Add(CommandItem("Переименовать группу", _model.RenamePriceGroupCommand, group, "\uE70F"));
         return menu;
     }
 

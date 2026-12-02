@@ -8,7 +8,7 @@ using AnomalyDonationBridge.App.ViewModels;
 
 namespace AnomalyDonationBridge.App;
 
-internal sealed class DetachedSectionWindow : Window
+internal sealed class DetachedSectionWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly MainViewModel _model;
     private readonly Grid _surface = new();
@@ -30,18 +30,26 @@ internal sealed class DetachedSectionWindow : Window
         Width = Math.Min(size.Width * InterfaceScale, area.Width); Height = Math.Min(size.Height * InterfaceScale, area.Height);
         FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true;
         Resources.MergedDictionaries.Add(mainResources); Resources.MergedDictionaries.Add(compactResources);
-        SetResourceReference(BackgroundProperty, "BackgroundBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
-        DarkSystemFrame.Attach(this);
+        Icon = Application.Current.MainWindow?.Icon;
+        SetResourceReference(ForegroundProperty, "TextBrush");
+        ExtendsContentIntoTitleBar = true;
+        ThemeManager.ApplyWindowBackdrop(this);
         _surface.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _surface.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _surface.RowDefinitions.Add(new());
-        _surface.SetResourceReference(Panel.BackgroundProperty, "BackgroundBrush");
         _surface.Children.Add(_player);
         var queue = new ContentPresenter { Content = model, ContentTemplate = (DataTemplate)FindResource("QueueStatusTemplate"), Margin = new Thickness(8, 6, 8, 0) };
         queue.SetBinding(VisibilityProperty, new Binding(nameof(MainViewModel.HasQueueStatus)) { Converter = (IValueConverter)FindResource("BoolToVisibility") });
         Grid.SetRow(queue, 1); _surface.Children.Add(queue);
         Grid.SetRow(_body, 2); _surface.Children.Add(_body);
-        Content = _surface;
+        var chrome = new DockPanel();
+        var caption = new Wpf.Ui.Controls.TitleBar { Title = name, Height = 42 };
+        DockPanel.SetDock(caption, Dock.Top);
+        chrome.Children.Add(caption);
+        var workspace = new Border { Child = _surface, Margin = new Thickness(8, 0, 8, 8) };
+        workspace.SetResourceReference(StyleProperty, "WorkspaceSurfaceStyle");
+        chrome.Children.Add(workspace);
+        Content = chrome;
         SizeChanged += (_, _) => UpdateView();
         _body.SizeChanged += (_, _) => UpdateView();
         SourceInitialized += (_, _) => ApplyScale();

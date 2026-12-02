@@ -3,12 +3,11 @@ using AnomalyDonationBridge.App.Services;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class DonorLaunchWindow : Window
+public partial class DonorLaunchWindow : FluentDialogWindow
 {
     public DonorLaunchWindow(string templateName)
     {
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         TemplateName.Text = templateName;
         DonorNameBox.TextChanged += (_, _) => LaunchButton.IsEnabled = !string.IsNullOrWhiteSpace(DonorNameBox.Text);
         LaunchButton.IsEnabled = false;

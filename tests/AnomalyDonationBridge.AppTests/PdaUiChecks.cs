@@ -235,9 +235,11 @@ internal static class PdaUiChecks
             var npcControls = new FrameworkElement[] { npcCategory, npcSearch, npcPicker, npcCount, npcDelete };
             var npcOrigins = npcControls.Select(control => control.TranslatePoint(new Point(), npcRoot)).ToArray();
             npcSearch.ApplyTemplate();
-            var searchContentHost = (ScrollViewer?)npcSearch.Template.FindName("PART_ContentHost", npcSearch);
-            var searchPlaceholder = (TextBlock?)npcSearch.Template.FindName("Placeholder", npcSearch);
-            Check(npcSearch.Padding.Left == 4 && searchContentHost?.Margin.Left == 4 && searchPlaceholder?.Margin.Left == 4 && npcCount.Padding.Left == 10,
+            var searchPlaceholder = (TextBlock?)npcSearch.Template.FindName("PlaceholderTextBox", npcSearch);
+            Check(npcSearch.Padding.Left == 4 && searchPlaceholder is not null &&
+                Math.Abs(npcSearch.GetRectFromCharacterIndex(0).X -
+                    searchPlaceholder.TranslatePoint(new Point(searchPlaceholder.Padding.Left, 0), npcSearch).X) <= 2.01 &&
+                npcCount.Padding.Left == 10,
                 "Compact search caret, watermark and text no longer share the intended tight left inset.");
             Check(npcOrigins.Zip(npcOrigins.Skip(1), (left, right) => left.X < right.X).All(result => result) &&
                 npcOrigins.Max(point => point.Y) - npcOrigins.Min(point => point.Y) < 2 &&
@@ -632,7 +634,7 @@ internal static class PdaUiChecks
             Check(row.ActualWidth >= menu.ActualWidth - 12, "Menu items no longer fill the menu surface.");
             var foreground = (SolidColorBrush)row.Foreground;
             var expected = (SolidColorBrush)Application.Current.Resources[
-                Equals(row.Header, "Удалить из активных") ? "BadBrush" : "TextBrush"];
+                Equals(row.Header, "Удалить из активных") ? "FeedbackErrorTextBrush" : "TextBrush"];
             Check(foreground.Color == expected.Color, "Menu command text lost its normal/danger theme color.");
         }
     }

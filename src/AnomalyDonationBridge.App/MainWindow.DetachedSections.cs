@@ -32,6 +32,7 @@ public partial class MainWindow
         {
             var menu = new ContextMenu();
             var item = new MenuItem { Header = "Открыть в новом окне" };
+            ButtonVisual.SetGlyph(item, "\uE8A7");
             item.Click += (_, e) => { e.Handled = true; OpenDetachedSection(section); };
             menu.Items.Add(item); tab.ContextMenu = menu;
         }

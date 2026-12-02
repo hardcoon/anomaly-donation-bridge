@@ -4,12 +4,11 @@ using AnomalyDonationBridge.Core;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class ManualCatalogExclusionWindow : Window
+public partial class ManualCatalogExclusionWindow : FluentDialogWindow
 {
     public ManualCatalogExclusionWindow()
     {
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         KindBox.ItemsSource = new[]
         {
             new KindOption(CatalogEntryKind.Item, "Предмет"),

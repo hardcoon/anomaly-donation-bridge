@@ -31,7 +31,7 @@ internal static class DetachedSectionUiChecks
             _ = task.ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)(() => frame.Continue = false)));
             Dispatcher.PushFrame(frame); task.GetAwaiter().GetResult();
             app.Shutdown();
-            Console.WriteLine("PASS detached sections: native ownerless windows, minimize/hide independence, single live views, history actions, return/cleanup, shared queue, 100000-message bounded feed and themes.");
+            Console.WriteLine("PASS shared native Mica and detached sections: ownerless windows, minimize/hide independence, single live views, history actions, shared queue and 100000-message bounded feed.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); Application.Current?.Shutdown(); return 1; }
@@ -64,10 +64,22 @@ internal static class DetachedSectionUiChecks
         try
         {
             PrepareOffscreen(main); main.Show(); await Settle();
+            CheckBackdrop(main);
             model.SelectedSectionIndex = MainViewModel.ViewerChatSectionIndex;
             var chat = Field<ViewerChatView>(main, "_viewerChatView");
             model.SelectedSectionIndex = MainViewModel.VotingSectionIndex;
             var voting = Field<VotingView>(main, "_votingView");
+            Check(voting.Background is SolidColorBrush { Color.A: 0 } &&
+                ((Grid)voting.Content).Background is null &&
+                ((Grid)voting.Content).Children[0] is Border
+                {
+                    Background: SolidColorBrush { Color.A: 0 },
+                    BorderThickness: { Left: 1, Top: 1, Right: 1, Bottom: 1 }
+                } sidebar && ReferenceEquals(sidebar.Style, Application.Current.FindResource("SidebarSurfaceStyle")) &&
+                Field<Border>(voting, "_settingsCard").Background is null &&
+                voting.Player.Background is SolidColorBrush { Color.A: < 255 } &&
+                chat.Background is SolidColorBrush { Color.A: 0 },
+                "A section or voting panel is covering the window backdrop.");
             var tabs = (TabControl)main.FindName("MainSections");
             foreach (var (wide, small, section) in new[]
             {
@@ -95,14 +107,32 @@ internal static class DetachedSectionUiChecks
                 Check(GetWindow(new WindowInteropHelper(window).Handle, 4) == IntPtr.Zero, "Native detached window has an owner");
             }
             await Settle();
+            foreach (var window in windows)
+            {
+                CheckBackdrop(window);
+                Check(((DockPanel)window.Content).Children.OfType<Border>().Single().Background
+                    is SolidColorBrush { Color.A: 0 }, "A detached section paints over Mica.");
+            }
             Check(ReferenceEquals(Window.GetWindow(chat), chatWindow) && ReferenceEquals(Window.GetWindow(voting), votingWindow) &&
                 ReferenceEquals(Window.GetWindow(voting.Player), votingWindow), "Opening a window cloned or lost a live section/player");
             Check(ReferenceEquals(main.GetOrCreateDetachedSection(3), historyWindow), "Repeated opening created a duplicate window");
             foreach (var light in new[] { false, true })
             {
                 ThemeManager.Apply(light); await Settle();
-                foreach (var window in windows) Save((FrameworkElement)window.Content, Path.Combine(output, window.SectionIndex + "-" + (light ? "light" : "dark") + ".png"));
+                foreach (var window in windows)
+                {
+                    CheckBackdrop(window);
+                    Save((FrameworkElement)window.Content, Path.Combine(output, window.SectionIndex + "-" + (light ? "light" : "dark") + ".png"));
+                }
             }
+            await model.SetTransparencyEffectsAsync(false);
+            await Settle();
+            CheckBackdrop(main);
+            foreach (var window in windows) CheckBackdrop(window);
+            await model.SetTransparencyEffectsAsync(true);
+            await Settle();
+            CheckBackdrop(main);
+            foreach (var window in windows) CheckBackdrop(window);
             main.WindowState = WindowState.Minimized; await Settle();
             foreach (var window in windows) CheckVisible(window, "Minimizing the main app hid an independent section");
             main.Hide(); await Settle();
@@ -148,9 +178,10 @@ internal static class DetachedSectionUiChecks
             PrepareOffscreen(reopened); reopened.Show();
             for (var i = 0; i < 6; i++) { chat.Refresh(); await Settle(); }
             var messageList = (ListBox)chat.FindName("MessageList");
-            Check(messageList.Items.Count == 1500 && Descendants<ListBoxItem>(messageList).Count() < 120,
-                "Detached chat realized the entire message history instead of a bounded viewport");
-            File.WriteAllText(Path.Combine(output, "feed-result.txt"), $"Published=100000; retained=1500; realized={Descendants<ListBoxItem>(messageList).Count()}; feedMs={feedWatch.ElapsedMilliseconds}");
+            var realized = Descendants<ListBoxItem>(messageList).Count();
+            Check(messageList.Items.Count == ViewerChatPageWindow.PageSize && realized is > 0 and < 120,
+                $"Detached chat must show only the latest page and virtualize its viewport: loaded={messageList.Items.Count}, realized={realized}.");
+            File.WriteAllText(Path.Combine(output, "feed-result.txt"), $"Published=100000; retained=1500; loaded={messageList.Items.Count}; realized={realized}; feedMs={feedWatch.ElapsedMilliseconds}");
             Save((FrameworkElement)reopened.Content, Path.Combine(output, "chat-bounded-feed.png"));
             main.Close(); await Settle();
             Check(!reopened.IsVisible, "Independent section was left alive after the application window actually closed");
@@ -175,6 +206,31 @@ internal static class DetachedSectionUiChecks
     }
     private static void CheckVisible(Window window, string message)
     { var handle = new WindowInteropHelper(window).Handle; Check(window.IsVisible && IsWindowVisible(handle) && !IsIconic(handle), message); }
+    private static void CheckBackdrop(Wpf.Ui.Controls.FluentWindow window)
+    {
+        var expected = ThemeManager.FluentBackdrop;
+        Check(window.WindowBackdropType == expected, "The window does not use ADB's shared backdrop mode.");
+        if (expected != Wpf.Ui.Controls.WindowBackdropType.Mica)
+        {
+            Check(ReferenceEquals(window.Background, Application.Current.FindResource("BackgroundBrush")),
+                "A window without Mica has no solid fallback background.");
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+            {
+                var hWnd = new WindowInteropHelper(window).Handle;
+                var status = DwmGetWindowAttribute(hWnd, 38, out var remainingBackdrop, sizeof(int));
+                Check(status != 0 || remainingBackdrop is 0 or 1, "The DWM backdrop remained enabled after the window switched to solid.");
+            }
+            return;
+        }
+        Check(window.Background is SolidColorBrush { Color.A: 0 }, "An opaque window brush covers its Mica surface.");
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) return;
+        const uint systemBackdropType = 38; // DWMWA_SYSTEMBACKDROP_TYPE
+        const int mainWindowMica = 2; // DWMSBT_MAINWINDOW
+        var handle = new WindowInteropHelper(window).Handle;
+        var result = DwmGetWindowAttribute(handle, systemBackdropType, out var type, sizeof(int));
+        Check(result == 0 && type == mainWindowMica,
+            $"DWM did not register the native Mica backdrop (HRESULT 0x{result:X8}, type {type}).");
+    }
     private static void LayoutSurface(Window window, double width, double height)
     {
         var root = (FrameworkElement)window.Content;
@@ -191,6 +247,7 @@ internal static class DetachedSectionUiChecks
         bitmap.Render(root); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(file); encoder.Save(stream);
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out int value, uint size);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsIconic(IntPtr window);

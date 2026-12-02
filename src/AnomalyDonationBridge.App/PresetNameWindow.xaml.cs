@@ -4,12 +4,11 @@ using AnomalyDonationBridge.Core;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class PresetNameWindow : Window
+public partial class PresetNameWindow : FluentDialogWindow
 {
     public PresetNameWindow(string title, string initialValue, bool showCopyUserPresets = false, bool showCopyVotings = false)
     {
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         Title = title;
         PromptText.Text = title;
         NameBox.Text = initialValue;

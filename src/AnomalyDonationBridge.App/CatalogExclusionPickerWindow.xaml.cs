@@ -8,7 +8,7 @@ using AnomalyDonationBridge.Core;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class CatalogExclusionPickerWindow : Window
+public partial class CatalogExclusionPickerWindow : FluentDialogWindow
 {
     private readonly ObservableCollection<CatalogExclusionCandidateViewModel> _rows;
 
@@ -18,7 +18,6 @@ public partial class CatalogExclusionPickerWindow : Window
             candidates.Select(entry => new CatalogExclusionCandidateViewModel(entry)));
         RowsView = CollectionViewSource.GetDefaultView(_rows);
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         DataContext = this;
     }
 

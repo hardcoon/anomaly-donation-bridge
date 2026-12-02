@@ -36,7 +36,7 @@ internal static class ThemePickerUiChecks
             Dispatcher.PushFrame(frame);
             task.GetAwaiter().GetResult();
             CheckPixelAlignedIcons();
-            Console.WriteLine("PASS theme popup: all 8 palettes, native radio automation/bindings, legacy background, 5% zoom steps in regular and compact layouts, isolated persistence/reload, browser/color races, failure rollback, Escape and live popup resources.");
+            Console.WriteLine("PASS theme popup: all 8 palettes, native Mica/solid transparency setting, legacy defaults, persisted transparency/scale, browser/color races, failure rollback, Escape and live popup resources.");
             return 0;
         }
         catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
@@ -90,8 +90,10 @@ internal static class ThemePickerUiChecks
             await WaitAsync(() => popup.IsOpen);
             var surface = (FrameworkElement)window.FindName("ThemePopupSurface");
             var choices = (FrameworkElement)window.FindName("ThemeChoices");
+            var transparency = (CheckBox)window.FindName("ThemeTransparencyToggle");
             Check(!popup.StaysOpen, "Outside-click dismissal is disabled.");
             Check(((RadioButton)window.FindName("ThemeWhiteChoice")).IsChecked == true, "Legacy background not reflected in popup.");
+            Check(model.UseTransparencyEffects && transparency.IsChecked == true, "Existing installations must default to transparency.");
             foreach (var light in new[] { false, true })
             foreach (var color in new[] { "red", "green", "blue", "yellow" })
             {
@@ -115,6 +117,17 @@ internal static class ThemePickerUiChecks
                 Save(surface, Path.Combine(output, color + (light ? "-white-popup.png" : "-black-popup.png")));
             }
 
+
+            transparency.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+            await WaitAsync(() => choices.IsEnabled && !model.UseTransparencyEffects);
+            var solidWindow = (SolidColorBrush)Application.Current.FindResource("BackgroundBrush");
+            var menuFill = (SolidColorBrush)Application.Current.FindResource("ContextMenuFillBrush");
+            Check(window.WindowBackdropType == Wpf.Ui.Controls.WindowBackdropType.None &&
+                window.Background is SolidColorBrush fallback && fallback.Color == solidWindow.Color &&
+                menuFill.Color.A == 255,
+                $"Transparency off did not restore solid surfaces: backdrop={window.WindowBackdropType}, window={window.Background}, expected={solidWindow}, menu={menuFill}.");
+            Check(!(await new JsonUiPreferencesStore(paths).LoadAsync()).UseTransparencyEffects,
+                "The disabled transparency setting did not survive reloading preferences.");
 
             var scalePicker = (ComboBox)window.FindName("ThemeScaleSelector");
             var viewport = (FrameworkElement)window.FindName("InterfaceRoot");
@@ -189,6 +202,8 @@ internal static class ThemePickerUiChecks
             await Task.WhenAll(model.SetThemeColorAsync("green"), model.SetLightThemeAsync(false));
             Check(model.IsGreenTheme && model.IsBlackTheme, "Independent concurrent color/background requests were coupled.");
             var reloaded = await new JsonUiPreferencesStore(paths).LoadAsync();
+            Check(!reloaded.UseTransparencyEffects && !ThemeManager.UseTransparencyEffects,
+                "Concurrent appearance and browser saves restored transparency without user input.");
             Check(reloaded.ThemeColor == "green" && reloaded.UseLightTheme == false &&
                 !reloaded.ShowTemplateDescriptions && reloaded.PresetColumns == 3 && reloaded.InterfaceScalePercent == 110,
                 "Reload lost theme, scale, or browser settings.");
@@ -206,9 +221,20 @@ internal static class ThemePickerUiChecks
             await WaitAsync(() => choices.IsEnabled && error.Visibility == Visibility.Visible);
             Check(model.InterfaceScalePercent == 110 && Equals(scalePicker.SelectedItem, 110) &&
                 Math.Abs(MainScale() - 1.1) < 0.01, "Failed save did not restore the previous scale.");
+            transparency.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            await WaitAsync(() => choices.IsEnabled && error.Visibility == Visibility.Visible);
+            Check(transparency.IsChecked == false && !ThemeManager.UseTransparencyEffects,
+                "A failed save did not restore the previous transparency setting.");
             Directory.Delete(blockPath);
             Invoke(trigger);
             await WaitAsync(() => popup.IsOpen && error.Visibility == Visibility.Collapsed);
+            transparency.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            await WaitAsync(() => choices.IsEnabled && model.UseTransparencyEffects);
+            Check(window.WindowBackdropType == ThemeManager.FluentBackdrop &&
+                (ThemeManager.FluentBackdrop != Wpf.Ui.Controls.WindowBackdropType.Mica ||
+                    window.Background is SolidColorBrush { Color.A: 0 }) &&
+                Application.Current.FindResource("ContextMenuFillBrush") is SolidColorBrush { Color.A: 255 },
+                "Re-enabling transparency did not restore Mica, or left a see-through popup fallback.");
             Select((RadioButton)window.FindName("ThemeBlueChoice"));
             await WaitAsync(() => choices.IsEnabled && model.IsBlueTheme);
             scalePicker.SetCurrentValue(Selector.SelectedItemProperty, 100);
@@ -248,7 +274,7 @@ internal static class ThemePickerUiChecks
             popup.IsOpen = false;
             window.Close();
             PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
-            ThemeManager.Apply(false);
+            ThemeManager.Apply(false, useTransparencyEffects: true);
         }
     }
 

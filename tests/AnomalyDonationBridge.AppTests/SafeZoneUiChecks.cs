@@ -132,8 +132,14 @@ internal static class SafeZoneUiChecks
                             var rect=Bounds(empty,root);
                             var sample=new byte[4];
                             bitmap.CopyPixels(new Int32Rect((int)rect.Left+10,(int)rect.Top+10,1,1),sample,4,0);
-                            var expected=((SolidColorBrush)app.FindResource("SurfaceBrush")).Color;
-                            Check(sample[0]==expected.B && sample[1]==expected.G && sample[2]==expected.R,"Empty/disabled state has a foreign system background.");
+                            var surface=((SolidColorBrush)app.FindResource("SurfaceBrush")).Color;
+                            var workspace=((SolidColorBrush)app.FindResource("BackgroundBrush")).Color;
+                            double Composite(byte top, byte bottom) =>
+                                (top * surface.A + bottom * (255 - surface.A)) / 255.0;
+                            Check(sample[3] == 255 && Math.Abs(sample[0] - Composite(surface.B, workspace.B)) <= 1 &&
+                                Math.Abs(sample[1] - Composite(surface.G, workspace.G)) <= 1 &&
+                                Math.Abs(sample[2] - Composite(surface.R, workspace.R)) <= 1,
+                                "Empty/disabled state did not render the Fluent card over the workspace.");
                         }
                         if(state=="no-catalog")
                             Check(!viewModel.SafeZone.BeginAddLocationCommand.CanExecute(null),"Location picker enabled without a catalog.");
@@ -167,15 +173,22 @@ internal static class SafeZoneUiChecks
     {
         foreach(var radio in Find<RadioButton>(pane))
         {
-            Check(radio.Style==(Style)window.FindResource("SafeZoneRadioButtonStyle") && radio.Focusable,
-                "Safe-zone radio fell back to a native Windows template or lost keyboard focus.");
-            var ring=radio.Template.FindName("IndicatorRing",radio) as Ellipse;
-            var dot=radio.Template.FindName("SelectedDot",radio) as Ellipse;
-            Check(ring is not null && dot is not null,"Themed radio indicator is missing.");
-            Check(((SolidColorBrush)ring!.Fill).Color==((SolidColorBrush)app.FindResource("InputBrush")).Color,
-                "Radio uses a white system background rather than the app input surface.");
-            Check(((SolidColorBrush)dot!.Fill).Color==((SolidColorBrush)app.FindResource("AccentBrush")).Color &&
-                (dot.Visibility==Visibility.Visible)==(radio.IsChecked==true),"Radio selected mark ignores theme or checked state.");
+            Check(radio.Style==(Style)window.FindResource("SafeZoneRadioButtonStyle") &&
+                radio.Style.BasedOn==(Style)app.FindResource("DefaultRadioButtonStyle") && radio.Focusable,
+                "Safe-zone radio lost the WPF UI style or keyboard focus.");
+            var ring=radio.Template.FindName("OuterEllipse",radio) as Ellipse;
+            var checkedRing=radio.Template.FindName("CheckOuterEllipse",radio) as Ellipse;
+            var glyph=radio.Template.FindName("CheckGlyph",radio) as Ellipse;
+            Check(ring is not null && checkedRing is not null && glyph is not null,"Fluent radio indicator is missing.");
+            var fillKey = !radio.IsEnabled ? "RadioButtonOuterEllipseFillDisabled" :
+                radio.IsMouseOver ? "RadioButtonOuterEllipseFillPointerOver" : "RadioButtonOuterEllipseFill";
+            Check(((SolidColorBrush)ring!.Fill).Color==((SolidColorBrush)app.FindResource(fillKey)).Color,
+                "Radio no longer uses the Fluent theme for the unselected surface.");
+            Check((glyph!.Opacity > 0) == (radio.IsChecked == true) && (checkedRing!.Opacity > 0) == (radio.IsChecked == true),
+                "Radio selected mark ignores the checked state.");
+            if (radio.IsChecked == true && radio.IsEnabled && !radio.IsMouseOver)
+                Check(((SolidColorBrush)checkedRing!.Fill).Color==((SolidColorBrush)app.FindResource("AccentBrush")).Color,
+                    "Selected radio indicator does not use the app accent.");
         }
         foreach(var expander in Find<Expander>(pane).ToList())
         {
@@ -211,7 +224,14 @@ internal static class SafeZoneUiChecks
     private static RenderTargetBitmap Save(FrameworkElement root,string path)
     {
         var bitmap=new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),(int)Math.Ceiling(root.ActualHeight),96,96,PixelFormats.Pbgra32);
-        bitmap.Render(root);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            var bounds = new Rect(root.RenderSize);
+            context.DrawRectangle((Brush)root.FindResource("BackgroundBrush"), null, bounds);
+            context.DrawRectangle(new VisualBrush(root), null, bounds);
+        }
+        bitmap.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream=File.Create(path);encoder.Save(stream);return bitmap;
     }
 }

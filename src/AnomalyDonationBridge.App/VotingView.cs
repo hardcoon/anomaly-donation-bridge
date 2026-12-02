@@ -73,7 +73,8 @@ public sealed partial class VotingView : UserControl, IDisposable
     private readonly ProgressBar _progress = new() { Height = 4 };
     private readonly Button _spin = new() { Content = "Крутить", MinWidth = 90 };
     private readonly Button _selectedSpin = new() { Content = "Крутить", Visibility = Visibility.Collapsed };
-    private readonly TextBox _testAmount = new() { Text = "100" }, _testMessage = new() { Tag = "!команда", MaxLength = 4096 };
+    private readonly TextBox _testAmount = new() { Text = "100" };
+    private readonly Wpf.Ui.Controls.TextBox _testMessage = new() { PlaceholderText = "!команда", MaxLength = 4096 };
     private readonly Grid _settings = new();
     private readonly Button _add = new() { Content = "Добавить команду", MinHeight = 30, Height = 30, Padding = new Thickness(8, 3, 8, 3) };
     private readonly Button _test = new() { Content = "Внести", Margin = new Thickness(8, 0, 0, 0) };
@@ -154,7 +155,8 @@ public sealed partial class VotingView : UserControl, IDisposable
         InitializeComponent();
         FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
         UseLayoutRounding = true;
-        SetResourceReference(BackgroundProperty, "BackgroundBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
+        Background = Brushes.Transparent;
+        SetResourceReference(ForegroundProperty, "TextBrush");
         Content = Build(hostPlayerSeparately);
         foreach (var box in new[] { _target, _minutes, _youTubeWeight }) box.TextChanged += (_, _) => Dirty();
         foreach (var check in new[] { _donationVotes, _youTubeVotes, _youTubeChange })
@@ -265,8 +267,9 @@ public sealed partial class VotingView : UserControl, IDisposable
 
     private static Border Card(UIElement child, double padding)
     {
-        var border = new Border { Child = child, Padding = new Thickness(padding), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
-        border.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush"); border.SetResourceReference(Border.BorderBrushProperty, "BorderBrush"); return border;
+        var border = new Border { Child = child, Padding = new Thickness(padding) };
+        border.SetResourceReference(StyleProperty, "FluentCardStyle");
+        return border;
     }
 
     private FrameworkElement BuildGeneral()
@@ -371,7 +374,7 @@ public sealed partial class VotingView : UserControl, IDisposable
         if (_dragCard is not null || _sidebarSignature == signature) return; _sidebarSignature = signature;
         var focusedId = _sidebar.Children.OfType<Button>().FirstOrDefault(button => button.IsKeyboardFocusWithin)?.Tag as string;
         _sidebar.Children.Clear();
-        if (_generalSelected) _generalButton.SetResourceReference(Control.BackgroundProperty, "WarningPanelBrush");
+        if (_generalSelected) _generalButton.SetResourceReference(Control.BackgroundProperty, "NavigationSelectionBrush");
         else _generalButton.ClearValue(Control.BackgroundProperty);
         foreach (var round in rounds)
         {
@@ -406,8 +409,7 @@ public sealed partial class VotingView : UserControl, IDisposable
             if (isSelected)
             {
                 marker.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-                button.SetResourceReference(Control.BackgroundProperty, "WarningPanelBrush");
-                button.SetResourceReference(Control.BorderBrushProperty, "WarningBorderBrush");
+                button.SetResourceReference(Control.BackgroundProperty, "NavigationSelectionBrush");
             }
             button.Content = marker;
             button.ToolTip = isOnAir ? round.Title + " · " + activity : round.Title;
@@ -447,6 +449,9 @@ public sealed partial class VotingView : UserControl, IDisposable
         var rename = new MenuItem { Header = "Переименовать" };
         var reset = new MenuItem { Header = "Сбросить" };
         var delete = new MenuItem { Header = "Удалить" };
+        ButtonVisual.SetGlyph(rename, "\uE70F");
+        ButtonVisual.SetGlyph(reset, "\uE7A7");
+        ButtonVisual.SetGlyph(delete, "\uE74D");
         delete.SetResourceReference(StyleProperty, "DangerMenuItemStyle");
 
         var menu = new ContextMenu { Items = { toggle, rename, reset, delete } };
@@ -456,6 +461,7 @@ public sealed partial class VotingView : UserControl, IDisposable
             var canUse = round is not null && _profileId == _runtime.Settings.ActiveProfileId && !_busy && _runtime.VotingError.Length == 0;
             rename.IsEnabled = reset.IsEnabled = delete.IsEnabled = canUse;
             toggle.Header = round is null ? "Запустить" : ActivityCaption(round);
+            ButtonVisual.SetGlyph(toggle, round is { IsActive: true, Phase: VotingPhase.Collecting } ? "\uE769" : "\uE768");
             toggle.CommandParameter = round?.IsActive == false;
             toggle.IsEnabled = round is not null && canUse && CanChangeActivity(round);
         };
@@ -872,7 +878,7 @@ public sealed partial class VotingView : UserControl, IDisposable
         }
         else
         {
-            _panelToggle.SetResourceReference(Control.BackgroundProperty, "WarningPanelBrush");
+            _panelToggle.SetResourceReference(Control.BackgroundProperty, "TriggerChipBrush");
             _panelToggle.SetResourceReference(Control.ForegroundProperty, "AccentForegroundBrush");
             _panelToggle.SetResourceReference(Control.BorderBrushProperty, "WarningBorderBrush");
         }

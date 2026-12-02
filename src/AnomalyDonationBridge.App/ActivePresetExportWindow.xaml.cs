@@ -9,7 +9,7 @@ namespace AnomalyDonationBridge.App;
 internal sealed record ActivePresetExportOptions(bool AmountFirst, bool NumberRows);
 internal sealed record ActivePresetExportSelection(string Path, ActivePresetExportOptions Options);
 
-public partial class ActivePresetExportWindow : Window
+public partial class ActivePresetExportWindow : FluentDialogWindow
 {
     private const int PreviewLineLimit = 8;
     private readonly ActionDefinition[] _previewActions;
@@ -18,7 +18,6 @@ public partial class ActivePresetExportWindow : Window
     {
         _previewActions = actions.Take(PreviewLineLimit).ToArray();
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         if (actions.Count > PreviewLineLimit)
             PreviewCount.Text = $"Первые {PreviewLineLimit} из {actions.Count} строк";
         var option = options.AmountFirst ? AmountFirstOption : NameFirstOption;

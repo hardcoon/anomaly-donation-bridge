@@ -49,6 +49,7 @@ internal static class Program
         if (args is ["--render-needs", var needsOutput]) return NeedsTemplateTests.Render(needsOutput);
         if (args is ["--render-trader", var traderOutput]) return WanderingTraderTests.Render(traderOutput);
         if (args is ["--render-theme-picker", var themeOutput]) return ThemePickerUiChecks.Run(themeOutput);
+        if (args is ["--render-menu-backdrop", var menuOutput]) return FrostedMenuUiChecks.Run(menuOutput);
         if (args is ["--render-voting", var votingOutput]) return VotingUiChecks.Run(votingOutput);
         if (args is ["--render-voting-generation", var generationOutput]) return VotingGenerationUiChecks.Run(generationOutput);
         if (args is ["--render-detached-sections", var detachedOutput]) return DetachedSectionUiChecks.Run(detachedOutput);
@@ -1307,6 +1308,10 @@ internal static class Program
             "AnomalyDonationBridge.App",
             "MainWindow.xaml"));
         var window = mainWindow.Root ?? throw new InvalidDataException("MainWindow.xaml has no root element.");
+        var compactWindow = XDocument.Load(Path.Combine(projectRoot, "src", "AnomalyDonationBridge.App", "CompactMainView.xaml"));
+        Assert(!new[] { mainWindow, compactWindow }.SelectMany(document => document.Descendants().Attributes("ToolTip"))
+                .Any(attribute => attribute.Value.Contains("Binding Description", StringComparison.Ordinal)),
+            "Template descriptions must not appear as hover tooltips in any card layout.");
         Assert(decimal.TryParse(window.Attribute("Width")?.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var width) && width >= 1440,
             "The main window default width is too narrow for four action-card columns.");
         Assert(decimal.TryParse(window.Attribute("MinWidth")?.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var minimumWidth) && minimumWidth is >= 600 and <= 640,
@@ -1447,8 +1452,8 @@ internal static class Program
                 value.Contains("ShowOnlyExcludedCatalogEntries", StringComparison.Ordinal)) &&
             settingsAttributeValues.Any(value =>
                 value.Contains("SelectedCatalogExclusionKindFilter", StringComparison.Ordinal)) &&
-            settingsWindow.Descendants(presentation + "TextBox").Any(element =>
-                element.Attribute("Tag")?.Value == "Поиск по названию или ID...") &&
+            settingsWindow.Descendants().Any(element => element.Name.LocalName == "TextBox" &&
+                element.Attribute("PlaceholderText")?.Value == "Поиск по названию или ID...") &&
             settingsButtons.Any(element =>
                 element.Attribute("Content")?.Value == "+ Вручную" &&
                 element.Attribute("Click")?.Value == "AddManualExclusion_Click"),
@@ -1518,16 +1523,15 @@ internal static class Program
             scrollbarResources.Descendants(presentation + "MultiBinding").Count(element =>
                 element.Attribute("Converter")?.Value.Contains("MinimumThumbViewportConverter", StringComparison.Ordinal) == true) == 2,
             "Scrollbar tracks can once again shrink their thumbs below the configured usable size.");
-        var textBoxStyle = scrollbarResources.Descendants(presentation + "Style")
-            .Single(element => element.Attribute("TargetType")?.Value == "TextBox" &&
-                element.Attribute(mainX + "Key") is null);
-        var focusedTextBoxTrigger = textBoxStyle.Descendants(presentation + "Trigger")
+        var hintTextBoxStyle = scrollbarResources.Descendants(presentation + "Style")
+            .Single(element => element.Attribute(mainX + "Key")?.Value == "HintInputStyle");
+        var focusedTextBoxTrigger = hintTextBoxStyle.Descendants(presentation + "Trigger")
             .Single(element => element.Attribute("Property")?.Value == "IsKeyboardFocusWithin" &&
                 element.Attribute("Value")?.Value == "True");
-        Assert(focusedTextBoxTrigger.Descendants(presentation + "Setter").Any(element =>
-                element.Attribute("TargetName")?.Value == "Placeholder" &&
-                element.Attribute("Property")?.Value == "Visibility" &&
-                element.Attribute("Value")?.Value == "Collapsed"),
+        Assert(hintTextBoxStyle.Attribute("BasedOn")?.Value == "{StaticResource DefaultUiTextBoxStyle}" &&
+            focusedTextBoxTrigger.Descendants(presentation + "Setter").Any(element =>
+                element.Attribute("Property")?.Value == "PlaceholderEnabled" &&
+                element.Attribute("Value")?.Value == "False"),
             "TextBox placeholder can overlap the caret after receiving focus.");
         Assert(settingsWindow.Descendants(presentation + "Hyperlink").Any(element =>
                 element.Attribute("NavigateUri")?.Value == "https://github.com/hardcoon/anomaly-donation-bridge") &&
@@ -1606,7 +1610,8 @@ internal static class Program
             .Single(element => element.Attribute(mainX + "Key")?.Value == "CompactEditorSearchTextBoxStyle");
         Assert(compactSearchStyle.Descendants(presentation + "Setter").Any(setter =>
                 setter.Attribute("Property")?.Value == "Padding" && setter.Attribute("Value")?.Value == "4,4") &&
-            editorTemplate.Descendants(presentation + "TextBox").Count(textBox =>
+            editorTemplate.Descendants().Count(textBox => textBox.Name.LocalName == "TextBox" &&
+                textBox.Attribute("PlaceholderText") is not null &&
                 textBox.Attribute("Style")?.Value.Contains("CompactEditorSearchTextBoxStyle", StringComparison.Ordinal) == true) == 2,
             "Compact search fields lost the shared tight caret/watermark inset.");
         var compactCatalogTemplate = mainWindow.Descendants(presentation + "DataTemplate")
@@ -1657,9 +1662,9 @@ internal static class Program
             .Select(element => element.Attribute(x + "Key")?.Value)
             .Where(value => value is not null)
             .ToHashSet(StringComparer.Ordinal);
-        Assert(resourceKeys.Contains("BackgroundColor") && resourceKeys.Contains("BackgroundBrush") &&
-            resourceKeys.Contains("TextColor") && resourceKeys.Contains("TextBrush"),
-            "Theme color/brush resources are incomplete.");
+        Assert(resourceKeys.Contains("WorkspaceSurfaceStyle") && resourceKeys.Contains("FluentCardStyle") &&
+            resourceKeys.Contains("TextBrush") && resourceKeys.Contains("FluentDialogStyle"),
+            "The shared Fluent workspace, cards, text and modal styles are incomplete.");
         var tabControlTemplate = appResources.Descendants(presentation + "ControlTemplate")
             .Single(template => template.Attribute("TargetType")?.Value == "TabControl");
         var tabItemStyle = appResources.Descendants(presentation + "Style")
@@ -1839,76 +1844,72 @@ internal static class Program
     {
         var application = Application.Current as AnomalyDonationBridge.App.App ??
             new AnomalyDonationBridge.App.App(startRuntime: false);
-        if (!application.Resources.Contains("BackgroundColor"))
+        if (!application.Resources.Contains("AccentColor"))
         {
             application.InitializeComponent();
         }
         ThemeManager.Apply(useLightTheme: false);
-        var dark = (Color)application.Resources["BackgroundColor"];
+        Color BrushColor(string key) => ((SolidColorBrush)application.FindResource(key)).Color;
+        var dark = BrushColor("BackgroundBrush");
         Assert(!ThemeManager.IsLightTheme, "Dark theme state was not applied.");
         ThemeManager.Apply(useLightTheme: true);
-        var light = (Color)application.Resources["BackgroundColor"];
+        var light = BrushColor("BackgroundBrush");
         Assert(ThemeManager.IsLightTheme && dark != light,
             "Light theme did not replace the live resource palette.");
         ThemeManager.Apply(useLightTheme: false);
-        Assert((Color)application.Resources["BackgroundColor"] == dark,
+        Assert(BrushColor("BackgroundBrush") == dark,
             "Theme roundtrip did not restore the dark palette.");
         foreach (var lightMode in new[] { false, true })
         {
             ThemeManager.Apply(lightMode);
-            var success = (Color)application.Resources["GoodColor"];
-            var failure = (Color)application.Resources["BadColor"];
-            var warning = (Color)application.Resources["WarningTextColor"];
+            var success = BrushColor("GoodBrush");
+            var failure = BrushColor("BadBrush");
+            var warning = BrushColor("WarningTextBrush");
             var accentValues = new HashSet<Color>();
             foreach (var color in new[] { "red", "green", "blue", "yellow" })
             {
                 ThemeManager.Apply(lightMode, color);
                 Assert(ThemeManager.ColorKey == color && ThemeManager.IsLightTheme == lightMode,
                     "Color and background are coupled.");
-                Assert((Color)application.Resources["GoodColor"] == success &&
-                    (Color)application.Resources["BadColor"] == failure &&
-                    (Color)application.Resources["WarningTextColor"] == warning,
+                Assert(BrushColor("GoodBrush") == success &&
+                    BrushColor("BadBrush") == failure &&
+                    BrushColor("WarningTextBrush") == warning,
                     "A theme changed semantic success/error/warning colors.");
                 accentValues.Add((Color)application.Resources["AccentColor"]);
-                var background = (Color)application.Resources["BackgroundColor"];
-                var expectedBackground = (lightMode, color) switch
-                {
-                    (true, "red") => "#FFF2F0ED", (true, "green") => "#FFF1F1EC",
-                    (true, "blue") => "#FFF1F1EE", (true, _) => "#FFF2F1EC",
-                    (false, "red") => "#FF1E1D1D", (false, "green") => "#FF1B1F1D",
-                    (false, "blue") => "#FF1B1E21", _ => "#FF1C1E1D"
-                };
-                Assert(background.ToString() == expectedBackground, "The 1.4.3 window background was not restored for " + color);
-                if (lightMode) continue;
-                var (card, status) = color switch
-                {
-                    "red" => ("#FF2C2B2A", "#FF242322"),
-                    "green" => ("#FF2A302C", "#FF212723"),
-                    "blue" => ("#FF2A2F32", "#FF222628"),
-                    _ => ("#FF2A2D2B", "#FF222523")
-                };
-                Assert(((Color)application.Resources["ActionRowEvenColor"]).ToString() == card &&
-                    ((Color)application.Resources["StatusCardColor"]).ToString() == status,
-                    "The original card surfaces were not restored for " + color);
+                var dialogSurface = BrushColor("DialogSurfaceBrush");
+                var navigation = BrushColor("NavigationSelectionBrush");
+                Assert(BrushColor("BackgroundBrush") == BrushColor("SolidBackgroundFillColorBaseBrush") &&
+                    dialogSurface == BrushColor("SolidBackgroundFillColorTertiaryBrush") &&
+                    navigation.A is > 0 and < 255 && navigation == BrushColor("TabHoverBrush") &&
+                    BrushColor("ActionRowEvenBrush") == BrushColor("CardBackgroundFillColorDefaultBrush") &&
+                    BrushColor("SurfaceBrush") == BrushColor("CardBackgroundFillColorDefaultBrush"),
+                    "The Fluent layering or translucent navigation selection no longer follows the theme.");
+                Assert(BrushColor("AccentBrush") == BrushColor("ToggleSwitchFillOn") &&
+                    BrushColor("AccentBrush") == BrushColor("CheckBoxCheckBackgroundFillChecked"),
+                    "Native controls and ADB accent variants disagree.");
             }
             Assert(accentValues.Count == 4, "Theme presets do not have distinct accents.");
         }
         ThemeManager.Apply(false, "not-a-theme");
-        Assert(ThemeManager.ColorKey == "yellow" && (Color)application.Resources["BackgroundColor"] == dark,
+        Assert(ThemeManager.ColorKey == "yellow" && BrushColor("BackgroundBrush") == dark,
             "Invalid color did not restore the existing yellow theme.");
         var contextMenuStyle = (Style)application.Resources[typeof(ContextMenu)];
         Assert(contextMenuStyle.Setters.OfType<Setter>().Any(setter =>
             setter.Property == Control.TemplateProperty && setter.Value is ControlTemplate),
             "Context menus must own their template to avoid the system icon gutter.");
         var menuItemStyle = (Style)application.Resources[typeof(MenuItem)];
-        Assert(menuItemStyle.Triggers.OfType<Trigger>().Any(trigger => trigger.Property == MenuItem.IsHighlightedProperty) &&
-            menuItemStyle.Triggers.OfType<Trigger>().Any(trigger => trigger.Property == UIElement.IsKeyboardFocusWithinProperty),
-            "Menu mouse and keyboard focus states are missing.");
+        var hoverAndFocus = menuItemStyle.Triggers.OfType<Trigger>().Where(trigger =>
+            trigger.Property == MenuItem.IsHighlightedProperty || trigger.Property == UIElement.IsKeyboardFocusWithinProperty).ToArray();
+        Assert(hoverAndFocus.Length == 2 && hoverAndFocus.All(trigger =>
+            trigger.Setters.OfType<Setter>().Any(setter => setter.Property == Control.BackgroundProperty) &&
+            trigger.Setters.OfType<Setter>().All(setter => setter.Property != Control.BorderBrushProperty)),
+            "Menu hover and keyboard focus must highlight with a fill and without an outline.");
         var dangerMenuStyle = (Style)application.Resources["DangerMenuItemStyle"];
         Assert(ReferenceEquals(dangerMenuStyle.BasedOn, menuItemStyle) &&
-            dangerMenuStyle.Triggers.OfType<Trigger>().Any(trigger => trigger.Property == MenuItem.IsHighlightedProperty &&
-                trigger.Setters.OfType<Setter>().Any(setter => setter.Property == Control.BackgroundProperty)),
-            "Danger menu commands lost their distinct hover state.");
+            dangerMenuStyle.Triggers.Count == 0 &&
+            dangerMenuStyle.Setters.OfType<Setter>().Any(setter => setter.Property == Control.ForegroundProperty &&
+                setter.Value is DynamicResourceExtension { ResourceKey: "FeedbackErrorTextBrush" }),
+            "Danger commands must use the common menu hover and keep a muted semantic foreground.");
 
         var trayType = typeof(TrayIconController);
         Assert(typeof(IDisposable).IsAssignableFrom(trayType),

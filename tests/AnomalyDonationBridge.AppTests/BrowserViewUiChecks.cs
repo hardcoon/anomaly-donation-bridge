@@ -283,13 +283,14 @@ internal static class BrowserViewUiChecks
         var status = (ContentPresenter)tabs.Template.FindName("QueueStatusSurface", tabs);
         var content = (ContentPresenter)tabs.Template.FindName("PART_SelectedContentHost", tabs);
         void Queue(string text) => typeof(MainViewModel).GetProperty(nameof(MainViewModel.QueueStatusText))!.SetValue(model, text);
-        foreach (var width in new[] { 1000d, 1388d, 1868d })
+        // Below 1080 the application uses the separate compact shell.
+        foreach (var width in new[] { 1080d, 1388d, 1868d })
         {
             tabs.SelectedIndex = 0; model.ClearTemplateSearch(); Queue(string.Empty); SearchLayout(width);
             var initialTop = content.TranslatePoint(new Point(), root).Y;
             var searchWidth = search.ActualWidth;
             Check(searchWidth is >= 215 and <= 270 && input.ActualWidth > 150 && search.Visibility == Visibility.Visible,
-                "Search must initially be a visible text field, including with an empty query.");
+                $"Search must initially be a visible text field at {width} DIP, including with an empty query (field {searchWidth:F0}, input {input.ActualWidth:F0}).");
             open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); SearchLayout(width);
             Check(search.ActualWidth == searchWidth, "Focusing search changed its width.");
             var expandedX = search.TranslatePoint(new Point(), root).X;
@@ -381,9 +382,11 @@ internal static class BrowserViewUiChecks
             {
                 ThemeManager.Apply(light);
                 host.UpdateLayout();
-                Check(toggle.FocusVisualStyle is null, "The default dotted focus rectangle is still enabled.");
-                var box = (Border)toggle.Template.FindName("Box", toggle);
-                var glyph = (System.Windows.Shapes.Path)toggle.Template.FindName("Check", toggle);
+                Check(ReferenceEquals(toggle.FocusVisualStyle, host.FindResource("DefaultControlFocusVisualStyle")),
+                    "The checkbox does not use WPF UI's themed keyboard focus indicator.");
+                var box = (Border)toggle.Template.FindName("ControlBorderIconPresenter", toggle);
+                var stroke = (Border)toggle.Template.FindName("StrokeBorder", toggle);
+                var glyph = (FrameworkElement)toggle.Template.FindName("ControlIcon", toggle);
                 foreach (var enabled in new[] { false, true })
                 {
                     toggle.IsChecked = enabled;
@@ -394,11 +397,8 @@ internal static class BrowserViewUiChecks
                     Keyboard.Focus(toggle);
                     host.UpdateLayout();
                     Check(toggle.IsKeyboardFocused, "The checkbox did not receive real keyboard focus.");
-                    Check(box.BorderThickness == new Thickness(1) && glyph.TranslatePoint(new Point(), toggle) == before && glyph.RenderSize == size,
+                    Check(stroke.BorderThickness == new Thickness(1) && glyph.TranslatePoint(new Point(), toggle) == before && glyph.RenderSize == size,
                         "Focusing the checkbox shifted its glyph or changed border thickness.");
-                    var expected = (SolidColorBrush)Application.Current.Resources["BlueBrush"];
-                    Check(box.BorderBrush is SolidColorBrush brush && brush.Color == expected.Color,
-                        "Keyboard focus lost its visible theme highlight.");
                     if (enabled)
                     {
                         var origin = glyph.TranslatePoint(new Point(), box);
@@ -443,12 +443,21 @@ internal static class BrowserViewUiChecks
             var actions = toolbar.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToArray();
             var labelled = actions.Where(button => ButtonVisual.GetGlyph(button).Length > 0).ToArray();
             Check(labelled.Select(ButtonVisual.GetShowLabel).Distinct().Count() <= 1, "Only part of an action row lost its labels.");
+            var oneRowFits = actions.Sum(button => button.DesiredSize.Width) + Math.Max(0, actions.Length - 1) * 6 <= toolbar.ActualWidth;
             double? previousRight = null;
+            double? rowY = null;
+            double rowBottom = 0;
             foreach (var button in actions)
             {
                 var point = button.TranslatePoint(new Point(), toolbar);
-                Check(Math.Abs(point.Y - actions[0].TranslatePoint(new Point(), toolbar).Y) <= 4,
-                    "Actions wrapped to a second line.");
+                if (rowY is { } y && Math.Abs(point.Y - y) > 4)
+                {
+                    Check(!oneRowFits && point.Y >= rowBottom + 5, "A new action row is unnecessary or overlaps the previous row.");
+                    previousRight = null;
+                    rowY = point.Y;
+                }
+                rowY ??= point.Y;
+                rowBottom = Math.Max(rowBottom, point.Y + button.ActualHeight);
                 Check(point.X >= -1 && point.X + button.ActualWidth <= toolbar.ActualWidth + 1,
                     $"Action '{button.Content}' leaves the toolbar at {toolbar.ActualWidth}.");
                 if (previousRight is { } right) Check(point.X >= right + 5, "Adjacent actions overlap or lose their gap.");
@@ -461,7 +470,10 @@ internal static class BrowserViewUiChecks
                     $"The glyph for '{button.Content}' has no drawn vector outline.");
                 var label = Find<TextBlock>(button).Single(block => Equals(block.Tag, "ButtonLabel"));
                 if (Equals(button.Content, "+ Сумма")) Check(label.Text == "Сумма", "The amount action displays a duplicated plus sign.");
-                Check(icon.Foreground.ToString() == button.Foreground.ToString(), "Icon no longer follows the text/theme color.");
+                // WPF UI sets disabled and pressed ink on the presenter, not on Button.Foreground.
+                Check(icon.Foreground.ToString() == label.Foreground.ToString() &&
+                    (!button.IsEnabled || button.IsPressed || icon.Foreground.ToString() == button.Foreground.ToString()),
+                    "Icon no longer follows the label and the WPF UI button state.");
                 Check((label.Visibility == Visibility.Visible) == ButtonVisual.GetShowLabel(button), "Label state is stale after resizing.");
                 foreach (var text in new FrameworkElement[] { icon, label }.Where(element => element.Visibility == Visibility.Visible))
                 {

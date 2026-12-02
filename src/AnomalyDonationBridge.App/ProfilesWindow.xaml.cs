@@ -7,7 +7,7 @@ using AnomalyDonationBridge.Persistence;
 
 namespace AnomalyDonationBridge.App;
 
-public partial class ProfilesWindow : Window
+public partial class ProfilesWindow : FluentDialogWindow
 {
     private readonly BridgeRuntime _runtime;
     private readonly ObservableCollection<ProfileRow> _profiles = [];
@@ -16,7 +16,6 @@ public partial class ProfilesWindow : Window
     public ProfilesWindow(BridgeRuntime runtime)
     {
         InitializeComponent();
-        DarkSystemFrame.Attach(this);
         _runtime = runtime;
         ProfilesList.ItemsSource = _profiles;
         Reload(runtime.Settings.ActiveProfileId);
