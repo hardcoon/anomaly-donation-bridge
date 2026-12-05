@@ -6,10 +6,19 @@ using System.Windows.Data;
 using System.Windows.Input;
 using AnomalyDonationBridge.App.Services;
 using AnomalyDonationBridge.Core;
+using AnomalyDonationBridge.Persistence;
 
 namespace AnomalyDonationBridge.App.ViewModels;
 
 public sealed record ItemOptionViewModel(string Value, string Label);
+public sealed record TemplateTagChip(TemplateTag? Tag, int HiddenCount = 0)
+{
+    public bool IsAdd => Tag is null;
+    public string Label => Tag?.Name ?? "+ тег";
+    public string CompactLabel => HiddenCount > 0 ? $"+{HiddenCount}" : "+";
+    public string CompactAccessibleName => Tag?.Name ??
+        (HiddenCount > 0 ? $"Открыть теги карточки · ещё {HiddenCount}" : "Открыть теги карточки");
+}
 
 public sealed class CatalogOptionViewModel : ObservableObject
 {
@@ -783,6 +792,22 @@ public sealed class ActionViewModel : ObservableObject
     }
 
     public event Action? TriggersChanged;
+    private const int CompactVisibleTagCount = 3;
+    private IReadOnlyList<TemplateTag> _templateTags = Array.Empty<TemplateTag>();
+    public IReadOnlyList<TemplateTag> TemplateTags => _templateTags;
+    public bool HasTemplateTagBar => !IsBuiltInPreset;
+    public IReadOnlyList<TemplateTagChip> TemplateTagChips => [.._templateTags.Select(tag => new TemplateTagChip(tag)), new(null)];
+    public IReadOnlyList<TemplateTagChip> CompactTemplateTagChips =>
+        [.._templateTags.Take(CompactVisibleTagCount).Select(tag => new TemplateTagChip(tag)),
+            new(null, Math.Max(0, _templateTags.Count - CompactVisibleTagCount))];
+
+    internal bool SetTemplateTags(IReadOnlyList<TemplateTag> tags)
+    {
+        if (_templateTags.SequenceEqual(tags) || !SetProperty(ref _templateTags, tags, nameof(TemplateTags))) return false;
+        RaisePropertyChanged(nameof(TemplateTagChips));
+        RaisePropertyChanged(nameof(CompactTemplateTagChips));
+        return true;
+    }
 
     public ActionDefinition Model { get; private set; }
     public string Id => Model.Id;
@@ -1283,6 +1308,7 @@ public sealed class TriggerEditorViewModel : ObservableObject
     private bool _isCalculating;
     private readonly IExchangeRateProvider _exchangeRateProvider;
     private readonly Func<IReadOnlyList<string>, Task>? _saveCalculationCurrencies;
+    private readonly Func<ExchangeRateSnapshot, Task>? _rememberPriceSortRates;
     private IReadOnlyList<string> _calculationCurrencies;
     private int _currencySelectionRevision;
     private bool _isSavingCurrencySelection;
@@ -1292,7 +1318,8 @@ public sealed class TriggerEditorViewModel : ObservableObject
         IEnumerable<string> currencies,
         IExchangeRateProvider? exchangeRateProvider = null,
         IEnumerable<string>? calculationCurrencies = null,
-        Func<IReadOnlyList<string>, Task>? saveCalculationCurrencies = null)
+        Func<IReadOnlyList<string>, Task>? saveCalculationCurrencies = null,
+        Func<ExchangeRateSnapshot, Task>? rememberPriceSortRates = null)
     {
         Existing = existing;
         _comparator = existing?.Comparator ?? TriggerComparator.Exact;
@@ -1301,6 +1328,7 @@ public sealed class TriggerEditorViewModel : ObservableObject
         _exchangeRateProvider = exchangeRateProvider ?? new CbrExchangeRateProvider();
         _calculationCurrencies = DonationCurrencyPriceCalculator.NormalizeCurrencies(calculationCurrencies);
         _saveCalculationCurrencies = saveCalculationCurrencies;
+        _rememberPriceSortRates = rememberPriceSortRates;
         Currencies = new ObservableCollection<string>(currencies
             .Concat(DonationCurrencyPriceCalculator.SupportedCurrencies)
             .Select(value => Money.TryNormalizeCurrency(value, out var normalized) ? normalized : null)
@@ -1388,6 +1416,8 @@ public sealed class TriggerEditorViewModel : ObservableObject
         try
         {
             var snapshot = await _exchangeRateProvider.GetLatestAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_rememberPriceSortRates is not null) await _rememberPriceSortRates(snapshot);
             if (!string.Equals(originalAmount, AmountText, StringComparison.Ordinal) ||
                 !string.Equals(originalCurrency, Currency, StringComparison.Ordinal) ||
                 originalComparator != Comparator || originalSelectionRevision != _currencySelectionRevision)

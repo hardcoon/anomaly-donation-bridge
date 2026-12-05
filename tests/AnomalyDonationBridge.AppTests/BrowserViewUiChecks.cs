@@ -38,6 +38,8 @@ internal static class BrowserViewUiChecks
             runtime.Settings.Profiles.Add(profile);
             runtime.Settings.ActiveProfileId = profile.Id;
             var model = new MainViewModel(runtime);
+            Check(!model.ShowTemplateDescriptions, "Descriptions must be off for a fresh view model.");
+            model.ShowTemplateDescriptions = true;
             var presets = DefaultActionCatalog.CreatePresets().Take(8).ToArray();
             for (var index = 0; index < presets.Length; index++)
             {
@@ -128,15 +130,16 @@ internal static class BrowserViewUiChecks
                 var descriptions = Find<TemplateDescriptionTextBlock>(root).Where(text => text.DataContext is ActionViewModel action &&
                     text.Description == action.Description && text.FontSize == 12).ToArray();
                 Check(descriptions.Length == presets.Length && descriptions.All(text => text.Visibility == Visibility.Visible),
-                    "Descriptions are missing by default.");
+                    "Descriptions are missing when enabled.");
                 var summaries = Find<ItemsControl>(root).Where(control =>
                     BindingOperations.GetBinding(control, ItemsControl.ItemsSourceProperty)?.Path?.Path == "ParameterSummaryItems").ToArray();
                 Check(summaries.Length == presets.Length && summaries.All(control => control.Visibility == Visibility.Visible),
                     "Selected settings are missing with descriptions enabled.");
                 Check(summaries.Any(control => control.Items.Count > 0), "Summary visibility test has no selected settings.");
                 var initialHeight = Find<ActionCardPanel>(root).Single().Children[0].DesiredSize.Height;
-                var toggle = Find<CheckBox>(root).Single(check => Equals(check.Content, "Описание"));
-                toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+                Check(!Find<CheckBox>(root).Any(check => Equals(check.Content, "Описание")),
+                    "The description checkbox is still outside the view selector.");
+                model.ShowTemplateDescriptions = false;
                 Layout(root, 1388);
                 Check(!model.ShowTemplateDescriptions && descriptions.All(text => text.Visibility == Visibility.Collapsed),
                     "Description toggle did not collapse the text.");
@@ -151,13 +154,17 @@ internal static class BrowserViewUiChecks
                         text.DataContext is ActionViewModel action && text.Text == action.DisplayName);
                     var price = Find<Button>(card).Single(button => Equals(button.Content, "+ Сумма"));
                     var divider = (Border)VisualTreeHelper.GetParent(Find<CardToolbarPanel>(card).Single());
-                    var titleGap = price.TranslatePoint(new Point(), card).Y -
-                        title.TranslatePoint(new Point(0, title.ActualHeight), card).Y;
-                    var dividerGap = divider.TranslatePoint(new Point(), card).Y -
-                        price.TranslatePoint(new Point(0, price.ActualHeight), card).Y;
-                    Check(titleGap is >= 3 and <= 13 && dividerGap is >= 6 and <= 9,
-                        $"Price row gaps are too large or overlap: {titleGap}/{dividerGap} in section {section}.");
-                    Console.WriteLine($"PASS price-row spacing in section {section}: {titleGap:0.#} and {dividerGap:0.#} DIP, card {card.ActualHeight:0.#} DIP.");
+                    var titleBottom = title.TranslatePoint(new Point(0, title.ActualHeight), card).Y;
+                    var tagStrip = Find<TemplateTagStrip>(card).Single();
+                    var priceTop = price.TranslatePoint(new Point(), card).Y;
+                    var priceBottom = price.TranslatePoint(new Point(0, price.ActualHeight), card).Y;
+                    var tagsTop = tagStrip.TranslatePoint(new Point(), card).Y;
+                    var tagsBottom = tagStrip.TranslatePoint(new Point(0, tagStrip.ActualHeight), card).Y;
+                    var dividerTop = divider.TranslatePoint(new Point(), card).Y;
+                    Check(tagsTop - titleBottom is >= 3 and <= 13 && tagStrip.Visibility == Visibility.Visible &&
+                        tagStrip.ActualHeight >= 23 && priceTop >= tagsBottom && dividerTop >= priceBottom,
+                        $"Name, tags, prices and actions are misaligned in section {section}: {titleBottom}/{tagsTop}/{tagsBottom}/{priceTop}/{priceBottom}/{dividerTop}.");
+                    Console.WriteLine($"PASS price, tags and actions spacing in section {section}, card {card.ActualHeight:0.#} DIP.");
                 }
                 var imageName = section switch
                 {
@@ -168,7 +175,7 @@ internal static class BrowserViewUiChecks
                 Save(root, Path.Combine(outputDirectory, imageName));
                 tabs.SelectedIndex = (section + 1) % browsers.Length;
                 Layout(root, 1388);
-                Check(Find<CheckBox>(root).Single(check => Equals(check.Content, "Описание")).IsChecked == false,
+                Check(!model.ShowTemplateDescriptions,
                     "Description visibility was not shared between sections.");
                 Check(Find<ItemsControl>(root).Where(control =>
                     BindingOperations.GetBinding(control, ItemsControl.ItemsSourceProperty)?.Path?.Path == "ParameterSummaryItems")
@@ -280,6 +287,8 @@ internal static class BrowserViewUiChecks
         var open = (Button)tabs.Template.FindName("TemplateSearchButton", tabs);
         var clear = (Button)tabs.Template.FindName("ClearTemplateSearchButton", tabs);
         var search = (Border)tabs.Template.FindName("TemplateSearchSurface", tabs);
+        var searchCell = (Grid)tabs.Template.FindName("TemplateSearchCell", tabs);
+        var tools = (ContentControl)tabs.Template.FindName("WideTemplateTools", tabs);
         var status = (ContentPresenter)tabs.Template.FindName("QueueStatusSurface", tabs);
         var content = (ContentPresenter)tabs.Template.FindName("PART_SelectedContentHost", tabs);
         void Queue(string text) => typeof(MainViewModel).GetProperty(nameof(MainViewModel.QueueStatusText))!.SetValue(model, text);
@@ -289,7 +298,8 @@ internal static class BrowserViewUiChecks
             tabs.SelectedIndex = 0; model.ClearTemplateSearch(); Queue(string.Empty); SearchLayout(width);
             var initialTop = content.TranslatePoint(new Point(), root).Y;
             var searchWidth = search.ActualWidth;
-            Check(searchWidth is >= 215 and <= 270 && input.ActualWidth > 150 && search.Visibility == Visibility.Visible,
+            Check(input.ActualWidth > 100 && search.Visibility == Visibility.Visible &&
+                Math.Abs(searchWidth - searchCell.ActualWidth) <= 1,
                 $"Search must initially be a visible text field at {width} DIP, including with an empty query (field {searchWidth:F0}, input {input.ActualWidth:F0}).");
             open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); SearchLayout(width);
             Check(search.ActualWidth == searchWidth, "Focusing search changed its width.");
@@ -308,12 +318,14 @@ internal static class BrowserViewUiChecks
                 Check(categories.Items.Count == 7 && search.TranslatePoint(new Point(0, search.ActualHeight), categories).Y <= 1,
                     "The full category list must appear below search in every template section.");
                 var searchY = search.TranslatePoint(new Point(0, search.ActualHeight / 2), root).Y;
+                Check(Math.Abs(tools.TranslatePoint(new Point(), root).X - search.TranslatePoint(new Point(search.ActualWidth, 0), root).X - 8) <= 1,
+                    "Search no longer fills the available toolbar space.");
                 var view = Find<ComboBox>(root).Single(combo => AutomationProperties.GetName(combo) == "Вид шаблонов");
-                var description = Find<CheckBox>(root).Single(box => Equals(box.Content, "Описание"));
-                var toolbar = new List<FrameworkElement> { view, description };
-                if (section == 0)
-                    toolbar.AddRange(Find<Button>(root).Where(button => Equals(button.Content, "Экспорт для стрима…") || Equals(button.Content, "Сортировка ▾")));
-                Check(toolbar.Count == (section == 0 ? 4 : 2) && toolbar.All(control =>
+                var toolbar = new List<FrameworkElement> { view };
+                if (section == 0) toolbar.AddRange(Find<Button>(root).Where(button => Equals(button.Content, "Экспорт для стрима…")));
+                if (section < 2) toolbar.AddRange(Find<Button>(root).Where(button => AutomationProperties.GetName(button) is "Сортировка" or "Вид тегов" &&
+                    button.Visibility == Visibility.Visible));
+                Check(toolbar.Count == (section switch { 0 => 4, 1 => 3, _ => 1 }) && toolbar.All(control =>
                     Math.Abs(control.TranslatePoint(new Point(0, control.ActualHeight / 2), root).Y - searchY) <= 2 &&
                     control.TranslatePoint(new Point(), root).X >= search.TranslatePoint(new Point(search.ActualWidth, 0), root).X),
                     $"Management controls and search must share one row above the categories, {width}/{section}, search {search.TranslatePoint(new Point(search.ActualWidth, search.ActualHeight / 2), root)}, " +

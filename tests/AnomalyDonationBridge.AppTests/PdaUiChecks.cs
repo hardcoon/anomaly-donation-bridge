@@ -532,7 +532,7 @@ internal static class PdaUiChecks
             Layout(settingsRoot, 940, 650);
             var settingsTabs = topSettingsTabs;
             Check(settingsTabs.Select(tab => tab.Header as string).SequenceEqual(
-                    ["Игра и редактор", "Интеграция", "Исключения", "Очередь", "Общие настройки", "Горячие клавиши", "Безопасная зона", "О программе"]) &&
+                    ["Игра и редактор", "Интеграция", "Исключения", "Очередь", "Общие настройки", "Горячие клавиши", "О программе"]) &&
                 Find<TextBlock>(settingsRoot).Any(text => text.Text == "Скрывать недоступные секции") &&
                 Find<TextBlock>(settingsRoot).Any(text => text.Text == "Имя анонимного донатчика") &&
                 Find<TextBlock>(settingsRoot).Any(text => text.Text == "Работа в системном трее") &&
@@ -547,7 +547,7 @@ internal static class PdaUiChecks
                     Find<TextBlock>(settingsRoot).Any(text => text.Text == "Повторить последний донат"),
                 "The hotkey settings tab is incomplete.");
             Save(settingsRoot, Path.Combine(outputDirectory, "pda-hotkey-settings.png"));
-            settingsTabControl.SelectedIndex = 7;
+            settingsTabControl.SelectedItem = settingsTabs.Single(tab => Equals(tab.Header, "О программе"));
             Layout(settingsRoot, 940, 650);
             Check(Find<TextBlock>(settingsRoot).Any(text => text.Text == "Поддержать автора") &&
                     Find<TextBlock>(settingsRoot).Any(text => text.Text == "2200 3961 2613 9183") &&

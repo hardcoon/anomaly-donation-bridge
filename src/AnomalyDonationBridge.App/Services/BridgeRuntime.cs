@@ -123,6 +123,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         try
         {
             var preferences = update(UiPreferences);
+            if (ReferenceEquals(UiPreferences, preferences)) return;
             // Opening/replacing a WriteThrough settings file can block before
             // its first asynchronous write. Keep that work off the UI thread,
             // retaining this gate so preference changes keep their order.
@@ -183,7 +184,16 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             Settings.GamePath, Settings.CatalogExclusions, cancellationToken).ConfigureAwait(false);
         await SynchronizeSafeZoneAsync(cancellationToken).ConfigureAwait(false);
         UpdateFortuneWheelConfiguration(DateTimeOffset.UtcNow);
-        UiPreferences = await _uiPreferencesStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var savedPreferences = await _uiPreferencesStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        UiPreferences = savedPreferences.MigrateTemplateTags(Settings);
+        if (!ReferenceEquals(savedPreferences, UiPreferences))
+        {
+            try { await _uiPreferencesStore.SaveAsync(UiPreferences, cancellationToken).ConfigureAwait(false); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                await _logger.WriteAsync("WARN", "Не удалось сохранить перенесённые теги. " + error.Message, cancellationToken).ConfigureAwait(false);
+            }
+        }
         Secrets = await _secretStore.LoadAsync(cancellationToken).ConfigureAwait(false);
         foreach (var extensionWarning in RefreshFilePresets())
         {
@@ -443,6 +453,28 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         _safeZoneConfigSynchronized = !string.IsNullOrWhiteSpace(Settings.GamePath) && Directory.Exists(Settings.GamePath);
     }
 
+    internal async Task SaveSafeZoneAsync(SafeZoneSettings settings, CancellationToken cancellationToken = default)
+    {
+        var previous = Settings.SafeZone;
+        Settings.SafeZone = SafeZoneSettings.Normalize(settings);
+        try
+        {
+            await SynchronizeSafeZoneAsync(cancellationToken).ConfigureAwait(false);
+            await _settingsStore.SaveAsync(Settings, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            Settings.SafeZone = previous;
+            try { await SynchronizeSafeZoneAsync(CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _safeZoneConfigSynchronized = false;
+            }
+            throw;
+        }
+        SettingsChanged?.Invoke();
+    }
+
     public IReadOnlyList<CatalogEntry> HistoryExclusionCandidates(EventHistoryEntry entry)
     {
         var catalog = _catalogSource ?? _catalogState.Catalog;
@@ -478,7 +510,8 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         string name,
         bool copyUserPresets = false,
         CancellationToken cancellationToken = default,
-        bool copyVotings = false)
+        bool copyVotings = false,
+        bool copyTemplateTags = false)
     {
         if (!SettingsNormalizer.TryNormalizeProfileName(name, out var normalizedName))
             throw new InvalidOperationException($"Название профиля должно содержать от 1 до {SettingsNormalizer.ProfileNameMaxLength} символов.");
@@ -500,22 +533,37 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
                 ? previousUserPresets.Select(CloneUserPresetForProfile).ToList()
                 : []
         };
+        var copiedTemplates = copyVotings || copyTemplateTags
+            ? previousUserPresets.Zip(profile.UserPresets)
+                .ToDictionary(pair => pair.First.Id, pair => pair.Second.Id, StringComparer.Ordinal)
+            : null;
+        // A new profile starts with no active effects. Copy assignments only for actual card copies.
+        (string Source, string Destination)[] tagCopies = copyTemplateTags && copiedTemplates is not null
+            ? copiedTemplates.Select(pair => (TemplateTagCatalog.CardKey(previousProfileId, true, pair.Key),
+                TemplateTagCatalog.CardKey(profile.Id, true, pair.Value))).ToArray()
+            : [];
         Settings.Profiles.Add(profile);
         Settings.ActiveProfileId = profile.Id;
         Settings.Actions = profile.Actions;
         Settings.UserPresets = profile.UserPresets;
         Settings.ActivePresetHotkeys = profile.ActivePresetHotkeys;
+        var tagsCopied = false;
         try
         {
             if (_votingLoaded)
             {
                 if (copyVotings)
                 {
-                    var copiedTemplates = previousUserPresets.Zip(profile.UserPresets)
-                        .ToDictionary(pair => pair.First.Id, pair => pair.Second.Id, StringComparer.Ordinal);
                     await Voting.CopyProfileAsync(previousProfileId, profile.Id, cancellationToken, copiedTemplates).ConfigureAwait(false);
                 }
                 await Voting.EnterProfileAsync(profile.Id, cancellationToken).ConfigureAwait(false);
+            }
+            if (copyTemplateTags)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await UpdateUiPreferencesAsync(current => current.WithTemplateTagsFor(profile.Id,
+                    current.TemplateTagsFor(previousProfileId).CopyForProfile(tagCopies))).ConfigureAwait(false);
+                tagsCopied = true;
             }
             await SaveSettingsAsync(cancellationToken).ConfigureAwait(false);
             return profile;
@@ -527,6 +575,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             Settings.Actions = previousActions;
             Settings.UserPresets = previousUserPresets;
             Settings.ActivePresetHotkeys = previousHotkeys;
+            if (tagsCopied) await UpdateUiPreferencesAsync(current => current.WithTemplateTagsFor(profile.Id, new())).ConfigureAwait(false);
             if (_votingLoaded)
             {
                 await Voting.DeleteProfileAsync(profile.Id, CancellationToken.None).ConfigureAwait(false);
@@ -645,6 +694,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             if (_votingLoaded) await Voting.EnterProfileAsync(Settings.ActiveProfileId, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+        await UpdateUiPreferencesAsync(current => current.WithTemplateTagsFor(profileId, new())).ConfigureAwait(false);
         if (_votingLoaded) await Voting.DeleteProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
     }
 
@@ -679,7 +729,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         catch { collection[index] = previous; throw; }
     }
 
-    public async Task AddActionInstanceAsync(ActionDefinition draft, CancellationToken cancellationToken = default)
+    public async Task<ActionDefinition> AddActionInstanceAsync(ActionDefinition draft, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
         var preset = _presets.FirstOrDefault(item =>
@@ -715,9 +765,10 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             Settings.Actions.RemoveAll(item => string.Equals(item.Id, instance.Id, StringComparison.Ordinal));
             throw;
         }
+        return instance;
     }
 
-    public async Task SaveAsUserPresetAsync(
+    public async Task<ActionDefinition> SaveAsUserPresetAsync(
         ActionDefinition draft,
         string displayName,
         CancellationToken cancellationToken = default)
@@ -748,6 +799,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             Settings.UserPresets.Remove(userPreset);
             throw;
         }
+        return userPreset;
     }
 
     public async Task RenameUserPresetAsync(

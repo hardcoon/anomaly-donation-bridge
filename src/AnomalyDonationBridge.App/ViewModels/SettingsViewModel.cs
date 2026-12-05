@@ -134,8 +134,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         _selectedCatalogExclusionKindFilter = CatalogExclusionKindFilters[0];
         var settings = runtime.Settings;
-        SafeZone = new SafeZoneEditorViewModel(settings.SafeZone, runtime.CatalogState.Catalog?.Entries ?? [],
-            runtime.Presets.Concat(settings.Actions).Concat(settings.UserPresets));
         _gamePath = settings.GamePath;
         _effectMo2ModPath = settings.EffectMo2ModPath;
         _editorPath = settings.EditorPath;
@@ -189,7 +187,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             SubscribeCatalogRow(row);
     }
 
-    public SafeZoneEditorViewModel SafeZone { get; }
     public IReadOnlyList<QueueMode> QueueModes { get; } = Enum.GetValues<QueueMode>();
     public string RedirectUri => DonationAlertsEndpoints.RedirectUri;
     public string Scopes => DonationAlertsEndpoints.Scopes;
@@ -601,7 +598,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void ApplyHotkeySettings()
     {
-        _runtime.Settings.SafeZone = SafeZone.ToSettings();
         var toggle = NormalizeHotkey(ToggleDonationProcessingHotkey, "включения и отключения обработки донатов");
         var repeat = NormalizeHotkey(RepeatLastDonationHotkey, "повтора последнего доната");
         var used = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

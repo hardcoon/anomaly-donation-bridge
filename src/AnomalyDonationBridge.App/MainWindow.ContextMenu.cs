@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AnomalyDonationBridge.App.ViewModels;
 
 namespace AnomalyDonationBridge.App;
@@ -17,6 +18,30 @@ public partial class MainWindow
         var cancel = new MenuItem { Header = "Отменить набор", Command = model.CancelBattleCommand };
         ButtonVisual.SetGlyph(cancel, "\uE711");
         return cancel;
+    }
+
+    internal MenuItem TemplateTagPickerMenuItem(ContextMenu menu, ActionViewModel action)
+    {
+        var item = new MenuItem { Header = "Теги" };
+        ButtonVisual.SetGlyph(item, "\uE8EC");
+        item.Click += (_, _) => OpenTagPickerFromMenu(menu, action);
+        return item;
+    }
+
+    private void TemplateTagPickerMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: ActionViewModel action } item && ItemsControl.ItemsControlFromItemContainer(item) is ContextMenu menu)
+            OpenTagPickerFromMenu(menu, action);
+    }
+
+    private void OpenTagPickerFromMenu(ContextMenu menu, ActionViewModel action)
+    {
+        if (menu.PlacementTarget is not FrameworkElement anchor) return;
+        menu.IsOpen = false;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (anchor.IsVisible && Window.GetWindow(anchor) == this) OpenTemplateTagPicker(anchor, action);
+        }, DispatcherPriority.Input);
     }
 
     internal ContextMenu? GetTemplateContextMenu(DependencyObject source, out FrameworkElement? target)
@@ -77,8 +102,7 @@ public partial class MainWindow
         if (target.ContextMenu is not { } menu) return;
         CloseTemplateContextMenu();
         _templateContextMenu = menu;
-        if (DataContext is MainViewModel model && target.DataContext is ActionViewModel action &&
-            BattleCancelItem(model, action) is { } cancel)
+        if (target.DataContext is ActionViewModel action && BattleCancelItem(_viewModel, action) is { } cancel)
         {
             _battleCancelItem = cancel;
             menu.Items.Insert(0, cancel);

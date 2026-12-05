@@ -15,7 +15,7 @@ public partial class MainWindow
     private Point _sequenceMouseDown;
     private SequenceDrag? _sequenceDrag;
     private bool _sequenceSaving;
-    private SequenceInsertionAdorner? _sequenceMarker;
+    private ReorderInsertionAdorner? _sequenceMarker;
     private readonly HashSet<TextBox> _savingGroupDelays = [];
 
     private void SequenceHandle_MouseDown(object sender, MouseButtonEventArgs e)
@@ -139,24 +139,25 @@ public partial class MainWindow
     internal static bool SequenceDropAfter(Size size, Point pointer, bool horizontal) =>
         horizontal ? pointer.X >= size.Width / 2 : pointer.Y >= size.Height / 2;
 
-    private sealed class SequenceInsertionAdorner : Adorner
+}
+
+internal sealed class ReorderInsertionAdorner : Adorner
+{
+    public ReorderInsertionAdorner(UIElement target) : base(target) { IsHitTestVisible = false; }
+    public bool After { get; set; }
+    public bool Horizontal { get; set; }
+    protected override void OnRender(DrawingContext context)
     {
-        public SequenceInsertionAdorner(UIElement target) : base(target) { IsHitTestVisible = false; }
-        public bool After { get; set; }
-        public bool Horizontal { get; set; }
-        protected override void OnRender(DrawingContext context)
+        var brush = (Brush)FindResource("AccentBrush");
+        if (Horizontal)
         {
-            var brush = (Brush)FindResource("AccentBrush");
-            if (Horizontal)
-            {
-                var x = After ? AdornedElement.RenderSize.Width : 0;
-                context.DrawLine(new Pen(brush, 2), new Point(x, 0), new Point(x, AdornedElement.RenderSize.Height));
-                context.DrawEllipse(brush, null, new Point(x, 3), 3, 3);
-                return;
-            }
-            var y = After ? AdornedElement.RenderSize.Height : 0;
-            context.DrawLine(new Pen(brush, 2), new Point(0, y), new Point(AdornedElement.RenderSize.Width, y));
-            context.DrawEllipse(brush, null, new Point(3, y), 3, 3);
+            var x = After ? AdornedElement.RenderSize.Width : 0;
+            context.DrawLine(new Pen(brush, 2), new Point(x, 0), new Point(x, AdornedElement.RenderSize.Height));
+            context.DrawEllipse(brush, null, new Point(x, 3), 3, 3);
+            return;
         }
+        var y = After ? AdornedElement.RenderSize.Height : 0;
+        context.DrawLine(new Pen(brush, 2), new Point(0, y), new Point(AdornedElement.RenderSize.Width, y));
+        context.DrawEllipse(brush, null, new Point(3, y), 3, 3);
     }
 }

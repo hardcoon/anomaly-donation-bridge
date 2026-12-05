@@ -11,7 +11,9 @@ public partial class MainWindow
     private VotingView? _votingView;
     private SettingsView? _settingsView;
     private ViewerChatView? _viewerChatView;
-    private int _previousSection, _sectionBeforeSettings;
+    private TemplateTagsView? _tagsView;
+    private SafeZoneView? _safeZoneView;
+    private int _previousSection, _sectionBeforeSettings, _sectionBeforeSafeZone;
 
     private void InitializeSections()
     {
@@ -19,6 +21,7 @@ public partial class MainWindow
         _viewModel.PropertyChanged += SectionChanged;
         Closed += (_, _) =>
         {
+            CloseTemplatePopup();
             _viewModel.PropertyChanged -= SectionChanged;
             CloseDetachedSections();
             _votingView?.Dispose();
@@ -31,7 +34,9 @@ public partial class MainWindow
 
     private void SectionChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.SelectedSectionIndex)) UpdateEmbeddedSection();
+        if (e.PropertyName != nameof(MainViewModel.SelectedSectionIndex)) return;
+        CloseTemplatePopup();
+        UpdateEmbeddedSection();
     }
 
     private void UpdateEmbeddedSection()
@@ -54,6 +59,23 @@ public partial class MainWindow
             _votingView ??= new VotingView(_runtime, _votingObs, hostPlayerSeparately: true);
         else if (section == MainViewModel.ViewerChatSectionIndex)
             _viewerChatView ??= new ViewerChatView(_runtime);
+        else if (section == MainViewModel.SafeZoneSectionIndex)
+        {
+            if (_previousSection is >= 0 and not MainViewModel.SafeZoneSectionIndex) _sectionBeforeSafeZone = _previousSection;
+            if (_safeZoneView is null)
+            {
+                _safeZoneView = new SafeZoneView(_runtime);
+                _safeZoneView.CloseRequested += (_, _) =>
+                {
+                    _safeZoneView = null;
+                    PlaceView(WideSafeZoneHost, CompactShell.SafeZoneHost, null);
+                    if (_viewModel.SelectedSectionIndex == MainViewModel.SafeZoneSectionIndex)
+                        _viewModel.SelectedSectionIndex = _sectionBeforeSafeZone;
+                };
+            }
+        }
+        else if (section == MainViewModel.TemplateTagsSectionIndex)
+            _tagsView ??= new TemplateTagsView { DataContext = _viewModel };
         _previousSection = section;
         PlaceEmbeddedViews();
     }
@@ -61,6 +83,8 @@ public partial class MainWindow
     private void PlaceEmbeddedViews()
     {
         PlaceView(WideSettingsHost, CompactShell.SettingsHost, _settingsView);
+        PlaceView(WideSafeZoneHost, CompactShell.SafeZoneHost, _safeZoneView);
+        PlaceView(WideTagsHost, CompactShell.TagsHost, _tagsView);
         PlaceSectionView(WideViewerChatHost, CompactShell.ViewerChatHost, _viewerChatView, MainViewModel.ViewerChatSectionIndex);
         PlaceHistorySection();
         if (_votingView is null)
@@ -120,6 +144,8 @@ public partial class MainWindow
     internal async Task FlushEditorWritesAsync()
     {
         if (_settingsView is not null) await _settingsView.PendingApply;
+        if (_safeZoneView is not null) await _safeZoneView.PendingApply;
         if (_votingView is not null) await _votingView.FlushPendingChangesAsync();
+        await Task.WhenAll(_viewModel.PendingTemplateTagWrites, _viewModel.PendingBrowserViewWrite);
     }
 }

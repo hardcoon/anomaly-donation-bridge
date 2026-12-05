@@ -16,6 +16,8 @@ public static class ButtonVisual
         "Label", typeof(string), typeof(ButtonVisual), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsMeasure));
     public static readonly DependencyProperty ShowLabelProperty = DependencyProperty.RegisterAttached(
         "ShowLabel", typeof(bool), typeof(ButtonVisual), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsMeasure, ShowLabelChanged));
+    public static readonly DependencyProperty ContentHorizontalAlignmentProperty = DependencyProperty.RegisterAttached(
+        "ContentHorizontalAlignment", typeof(HorizontalAlignment), typeof(ButtonVisual), new FrameworkPropertyMetadata(HorizontalAlignment.Center));
 
     public static string GetGlyph(DependencyObject value) => (string)value.GetValue(GlyphProperty);
     public static void SetGlyph(DependencyObject value, string glyph) => value.SetValue(GlyphProperty, glyph);
@@ -23,6 +25,8 @@ public static class ButtonVisual
     public static void SetLabel(DependencyObject value, string label) => value.SetValue(LabelProperty, label);
     public static bool GetShowLabel(DependencyObject value) => (bool)value.GetValue(ShowLabelProperty);
     public static void SetShowLabel(DependencyObject value, bool visible) => value.SetValue(ShowLabelProperty, visible);
+    public static HorizontalAlignment GetContentHorizontalAlignment(DependencyObject value) => (HorizontalAlignment)value.GetValue(ContentHorizontalAlignmentProperty);
+    public static void SetContentHorizontalAlignment(DependencyObject value, HorizontalAlignment alignment) => value.SetValue(ContentHorizontalAlignmentProperty, alignment);
 
     private static void GlyphChanged(DependencyObject value, DependencyPropertyChangedEventArgs args)
     {

@@ -28,6 +28,7 @@ public sealed class SafeZoneRuleViewModel : ObservableObject
 {
     private bool _blockAll;
     private bool _isExpanded;
+    private bool _updatingSelection;
     public SafeZoneRuleViewModel(SafeZoneRule source, IReadOnlyList<ActionDefinition> effects)
     {
         LevelName = source.LevelName;
@@ -43,9 +44,16 @@ public sealed class SafeZoneRuleViewModel : ObservableObject
             .Select(group => new SafeZoneEffectGroupViewModel(group.Key,
                 group.Select(row => row.Row).OrderBy(row => row.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList()))
             .ToList();
+        SelectAllEffectsCommand = new RelayCommand(() => SetAllEffects(true), () => BlockSelected && SelectedCount < TotalCount);
+        ClearEffectSelectionCommand = new RelayCommand(() => SetAllEffects(false), () => BlockSelected && SelectedCount > 0);
         foreach (var group in Groups)
             foreach (var row in group.Effects)
-                row.PropertyChanged += (_, _) => { group.Refresh(); RefreshSummary(); };
+                row.PropertyChanged += (_, _) =>
+                {
+                    if (_updatingSelection) return;
+                    group.Refresh();
+                    RefreshSummary();
+                };
     }
 
     public string LevelName { get; }
@@ -60,6 +68,8 @@ public sealed class SafeZoneRuleViewModel : ObservableObject
     }
     public string ConfigureLabel => IsExpanded ? "Свернуть" : "Настроить";
     public IReadOnlyList<SafeZoneEffectGroupViewModel> Groups { get; }
+    public RelayCommand SelectAllEffectsCommand { get; }
+    public RelayCommand ClearEffectSelectionCommand { get; }
     public bool BlockAll
     {
         get => _blockAll;
@@ -75,11 +85,30 @@ public sealed class SafeZoneRuleViewModel : ObservableObject
     public int TotalCount => Groups.Sum(group => group.Effects.Count);
     public string Summary => BlockAll ? "Все эффекты" : $"Выбрано: {SelectedCount} из {TotalCount}";
     public string SelectionLabel => $"{SelectedCount} из {TotalCount}";
+
+    private void SetAllEffects(bool selected)
+    {
+        if (!BlockSelected) return;
+        _updatingSelection = true;
+        try
+        {
+            foreach (var group in Groups)
+            {
+                foreach (var row in group.Effects) row.IsSelected = selected;
+                group.Refresh();
+            }
+        }
+        finally { _updatingSelection = false; }
+        RefreshSummary();
+    }
+
     private void RefreshSummary()
     {
         RaisePropertyChanged(nameof(Summary));
         RaisePropertyChanged(nameof(SelectedCount));
         RaisePropertyChanged(nameof(SelectionLabel));
+        SelectAllEffectsCommand.RaiseCanExecuteChanged();
+        ClearEffectSelectionCommand.RaiseCanExecuteChanged();
     }
     public SafeZoneRule ToSettings() => new()
     {

@@ -120,7 +120,7 @@ foreach ($tree in @($stageRoot)) {
         }
     }
 }
-$privateNames = @('settings.json','secrets.dpapi','history.jsonl','processed-donations.jsonl','pending-donations.json','pending-queue.json','voting.json','voting.json.bak','voting.json.tmp','voting-chat.wal','voting.before-chat-v8.json','bridge.log','crash-recovery.owner')
+$privateNames = @('settings.json','ui-preferences.json','ui-preferences.v2.json','secrets.dpapi','history.jsonl','processed-donations.jsonl','pending-donations.json','pending-queue.json','voting.json','voting.json.bak','voting.json.tmp','voting-chat.wal','voting.before-chat-v8.json','bridge.log','crash-recovery.owner')
 foreach ($releaseFile in Get-ChildItem -LiteralPath $stageRoot -Recurse -File -Force) {
     if ($releaseFile.Name -in $privateNames -or $releaseFile.Extension -in @('.dmp','.pfx','.p12','.pem','.key','.log') -or
         $releaseFile.Name -eq 'AGENTS.md') { throw "Private/runtime file in release: $($releaseFile.Name)" }

@@ -113,9 +113,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         InitializeSections();
     }
 
-    private ActivePresetExportSelection? ShowActivePresetExport(IReadOnlyList<ActionDefinition> actions, ActivePresetExportOptions options)
+    private ActivePresetExportSelection? ShowActivePresetExport(IReadOnlyList<ActivePresetExportRow> rows, ActivePresetExportOptions options)
     {
-        var dialog = new ActivePresetExportWindow(actions, options) { Owner = this };
+        var dialog = new ActivePresetExportWindow(rows, options) { Owner = this };
         return AppDialogs.ShowModal(dialog) == true ? dialog.Selection : null;
     }
 
@@ -138,7 +138,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             saveCalculationCurrencies: currencies => _runtime.UpdateUiPreferencesAsync(current => current with
             {
                 AutomaticPriceCurrencies = currencies.ToList()
-            }));
+            }),
+            rememberPriceSortRates: _viewModel.RememberPriceSortRatesAsync);
         var dialog = new TriggerEditorWindow(viewModel) { Owner = this };
         return AppDialogs.ShowModal(dialog) == true ? dialog.Result : null;
     }
@@ -167,7 +168,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void PriceGroupHeader_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key is not (Key.Enter or Key.Space) ||
-            sender is not FrameworkElement { DataContext: ActivePriceGroupViewModel group }) return;
+            sender is not FrameworkElement { DataContext: ActivePriceGroupViewModel group } header ||
+            e.OriginalSource is DependencyObject source && IsInsideButton(source, header)) return;
         group.IsExpanded = !group.IsExpanded;
         e.Handled = true;
     }
@@ -188,6 +190,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         try
         {
+            CloseTemplatePopup();
+            await _viewModel.PendingTemplateTagWrites;
             if (_votingView is not null) await _votingView.FlushPendingChangesAsync();
             if (_settingsView is not null) await _settingsView.PendingApply;
             var profileId = _runtime.Settings.ActiveProfileId;
@@ -243,7 +247,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (sender is not ListBox { DataContext: ActionBrowserViewModel browser }) return;
         var list = ReferenceEquals(PresetsList?.ItemsSource, browser.VisibleActions) ? PresetsList :
-            ReferenceEquals(UserPresetsList?.ItemsSource, browser.VisibleActions) ? UserPresetsList :
+            ReferenceEquals(UserPresetsList?.ItemsSource, browser.VisibleEntries) ? UserPresetsList :
             ReferenceEquals(ActiveActionsList?.ItemsSource, browser.VisibleEntries) ? ActiveActionsList : null;
         for (DependencyObject? parent = list; parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {

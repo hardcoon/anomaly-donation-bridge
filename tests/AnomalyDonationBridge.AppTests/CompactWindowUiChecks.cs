@@ -161,8 +161,11 @@ internal static class CompactWindowUiChecks
             foreach (var section in new[]{0,1,2})
             {
                 model.SelectedSectionIndex=section;model.ClearTemplateSearch();Layout(window,new Size(640,520));
-                Check(((Border)compact.FindName("CompactSearch")).ActualWidth==220 && ((TextBox)compact.FindName("SmallSearchInput")).ActualWidth>100,
-                    "Empty search must remain a text field in the compact window.");
+                var search = (Border)compact.FindName("CompactSearch");
+                var tools = (StackPanel)compact.FindName("CompactTemplateTools");
+                Check(((TextBox)compact.FindName("SmallSearchInput")).ActualWidth>100 &&
+                    Math.Abs(tools.TranslatePoint(new Point(), compact).X - search.TranslatePoint(new Point(search.ActualWidth, 0), compact).X - 8) <= 1,
+                    "Empty search must fill the remaining toolbar space in the compact window.");
                 model.TemplateSearchText="гОд-МоД";Layout(window,new Size(640,520));
                 Check(compact.VisibleItems!.Cast<object>().Count()==1,"Case-insensitive search failed in section "+section);
                 CheckCategoryRows(compact);
@@ -547,8 +550,8 @@ internal static class CompactWindowUiChecks
         string[] expected=action.IsBuiltInPreset?
             ["В пользовательские","|","Запустить от имени донатера","Добавить в голосование","|","Открыть код"]:
             action.IsUserPreset?
-            ["Сумма","В активные","|","Запустить от имени донатера","Добавить в голосование","|","Переименовать","Сохранить копию","Открыть код","|","Удалить пользовательский шаблон"]:
-            ["Сумма","Горячая клавиша","|","Запустить от имени донатера","Добавить в голосование","|","Сохранить как пользовательский шаблон","Открыть код","|","Удалить из активных"];
+            ["Сумма","Теги","В активные","|","Запустить от имени донатера","Добавить в голосование","|","Переименовать","Сохранить копию","Открыть код","|","Удалить пользовательский шаблон"]:
+            ["Сумма","Теги","Горячая клавиша","|","Запустить от имени донатера","Добавить в голосование","|","Сохранить как пользовательский шаблон","Открыть код","|","Удалить из активных"];
         var outline=menu.Items.OfType<FrameworkElement>().Where(item=>item.Visibility==Visibility.Visible)
             .Select(item=>item is Separator?"|":((MenuItem)item).Header?.ToString()??string.Empty).ToArray();
         Check(outline.SequenceEqual(expected),"Template menu differs from the approved order: "+string.Join(" / ",outline));
@@ -562,6 +565,7 @@ internal static class CompactWindowUiChecks
             var glyph = item.Header switch
             {
                 "Сумма" => "\uE710",
+                "Теги" => "\uE8EC",
                 "В активные" => "\uE8FD",
                 "В пользовательские" or "Сохранить как пользовательский шаблон" => "\uE734",
                 "Переименовать" => "\uE70F",

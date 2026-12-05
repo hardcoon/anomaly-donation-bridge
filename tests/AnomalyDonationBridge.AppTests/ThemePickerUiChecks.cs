@@ -209,7 +209,7 @@ internal static class ThemePickerUiChecks
                 "Reload lost theme, scale, or browser settings.");
 
             // A blocked UI file must roll back resources and native radio state.
-            var blockPath = Path.Combine(paths.RootDirectory, "ui-preferences.json.tmp");
+            var blockPath = Path.Combine(paths.RootDirectory, JsonUiPreferencesStore.FileName + ".tmp");
             Directory.CreateDirectory(blockPath);
             Select((RadioButton)window.FindName("ThemeRedChoice"));
             var error = (TextBlock)window.FindName("ThemePopupError");

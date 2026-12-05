@@ -71,6 +71,7 @@ public partial class MainWindow
         var compact = layoutWidth < 1080 || layoutHeight < 680;
         if (IsCompactLayout == compact) return;
         CompactShell.CloseTransientViews();
+        CloseTemplatePopup();
         CloseTemplateContextMenu();
         SetValue(IsCompactLayoutPropertyKey, compact);
         if (ThemePopup.IsOpen) ThemePopup.PlacementTarget = compact ? CompactShell.ThemeTrigger : ThemeButton;

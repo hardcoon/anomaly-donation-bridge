@@ -2,6 +2,7 @@ using System.Text;
 using System.Windows.Input;
 using AnomalyDonationBridge.App.Services;
 using AnomalyDonationBridge.Core;
+using AnomalyDonationBridge.Persistence;
 
 namespace AnomalyDonationBridge.App.ViewModels;
 
@@ -9,28 +10,68 @@ public sealed partial class MainViewModel
 {
     private ActivePriceMoveUndo? _activePriceMoveUndo;
     private bool _savingActivePriceMove;
+    private PriceSortRateCache? _priceSortRates;
 
     public ICommand UndoActivePriceMoveCommand { get; }
     public bool ShowActivePriceMoveUndo => SelectedSectionIndex == 0 && _activePriceMoveUndo is not null;
     internal bool CanMoveActivePrice => SelectedSectionIndex == 0 && !_savingActivePriceMove;
     internal string ActivePriceProfileId => _runtime.Settings.ActiveProfileId;
-    internal Func<IReadOnlyList<ActionDefinition>, ActivePresetExportOptions, ActivePresetExportSelection?>? ShowActivePresetExport { get; set; }
+    internal Func<IReadOnlyList<ActivePresetExportRow>, ActivePresetExportOptions, ActivePresetExportSelection?>? ShowActivePresetExport { get; set; }
+
+    private void ApplyPriceSortRates(PriceSortRateCache? snapshot)
+    {
+        _priceSortRates = snapshot;
+        ActiveBrowser.SetPriceSortRates(snapshot?.RublesPerUnit);
+        UserPresetBrowser.SetPriceSortRates(snapshot?.RublesPerUnit);
+    }
+
+    internal async Task RememberPriceSortRatesAsync(ExchangeRateSnapshot snapshot)
+    {
+        var existing = _priceSortRates ?? _runtime.UiPreferences.LastPriceSortRates;
+        if (existing?.EffectiveDate > snapshot.EffectiveDate) return;
+        var rates = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var (currency, rate) in snapshot.RublesPerUnit)
+            if (rate > 0 && Money.TryNormalizeCurrency(currency, out var code) && code != "RUB") rates[code] = rate;
+        if (rates.Count == 0) return;
+        var candidate = new PriceSortRateCache(snapshot.EffectiveDate, rates);
+        if (!SameRates(_priceSortRates, candidate)) ApplyPriceSortRates(candidate);
+        try
+        {
+            await _runtime.UpdateUiPreferencesAsync(current =>
+                current.LastPriceSortRates?.EffectiveDate > candidate.EffectiveDate || SameRates(current.LastPriceSortRates, candidate)
+                    ? current : current with { LastPriceSortRates = candidate });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Notice = "Курс доступен для сортировки в этом сеансе. Не удалось сохранить его для следующего запуска.";
+        }
+    }
+
+    private static bool SameRates(PriceSortRateCache? old, PriceSortRateCache candidate) =>
+        old is { RublesPerUnit: { } rates } && old.EffectiveDate == candidate.EffectiveDate && rates.Count == candidate.RublesPerUnit.Count &&
+        candidate.RublesPerUnit.All(pair => rates.TryGetValue(pair.Key, out var rate) && rate == pair.Value);
 
     internal async Task ExportActivePresetsAsync()
     {
         try
         {
-            var actions = ActiveBrowser.BuildExportActions();
-            if (actions.Count == 0) return;
+            var rows = ActiveBrowser.BuildExportRows(TemplateSearchText);
+            if (rows.Count == 0)
+            {
+                Notice = "Нет шаблонов для экспорта по выбранным фильтрам.";
+                return;
+            }
             var preferences = _runtime.UiPreferences;
-            var savedOptions = new ActivePresetExportOptions(preferences.ActiveExportAmountFirst, preferences.ActiveExportNumberRows);
-            var selection = ShowActivePresetExport?.Invoke(actions, savedOptions);
+            var savedOptions = new ActivePresetExportOptions(preferences.ActiveExportAmountFirst, preferences.ActiveExportNumberRows,
+                preferences.ActiveExportShowTagHeadings);
+            var selection = ShowActivePresetExport?.Invoke(rows, savedOptions);
             if (selection is null) return;
 
             var options = selection.Options;
-            var text = ActivePresetTextExporter.Build(actions, options.AmountFirst, options.NumberRows);
+            var outputRows = options.SelectRows(rows);
+            var text = ActivePresetTextExporter.BuildRows(outputRows, options.AmountFirst, options.NumberRows);
             await File.WriteAllTextAsync(selection.Path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            Notice = $"Экспортировано строк: {actions.Count}.";
+            Notice = $"Экспортировано строк: {outputRows.Count}.";
             if (savedOptions != options)
             {
                 try
@@ -38,7 +79,8 @@ public sealed partial class MainViewModel
                     await _runtime.UpdateUiPreferencesAsync(current => current with
                     {
                         ActiveExportAmountFirst = options.AmountFirst,
-                        ActiveExportNumberRows = options.NumberRows
+                        ActiveExportNumberRows = options.NumberRows,
+                        ActiveExportShowTagHeadings = options.ShowTagHeadings
                     });
                 }
                 catch (Exception exception)

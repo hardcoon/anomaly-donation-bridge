@@ -137,10 +137,14 @@ internal static class BrowserEditorTests
             exportActions[1].DisplayName == groupedActions[2].DisplayName,
             "Stream export did not collapse an equal-price group to its local group name.");
         groupedBrowser.SearchText = groupedActions[0].DisplayName;
-        Check(groupedBrowser.VisibleActions.Cast<ActionViewModel>().Contains(groupedActions[0]) &&
-            groupedBrowser.BuildExportActions().Count == exportActions.Count && groupedActions.Count == 3,
-            "Searching inside grouped active actions changed the real effect group/export.");
+        Check(groupedBrowser.VisibleActions.Cast<ActionViewModel>().SequenceEqual([groupedActions[0]]) &&
+            groupedBrowser.BuildExportActions().Single().DisplayName == "Большой совместный эффект" && groupedActions.Count == 3,
+            "A search matching only one group member did not export the group name.");
         groupedBrowser.SearchText = string.Empty;
+        existingPriceGroup.IsExpanded = true;
+        Check(groupedBrowser.BuildExportActions().Select(item => item.DisplayName)
+            .SequenceEqual(["Большой совместный эффект", groupedActions[2].DisplayName]),
+            "Expanding the price group changed the export.");
         var restoredGroupedBrowser = new ActionBrowserViewModel(groupedActions, groupEqualPrices: true);
         restoredGroupedBrowser.RestorePriceGroupNames(groupedBrowser.PriceGroupNames);
         Check(restoredGroupedBrowser.VisibleEntries[0].Group?.DisplayName == "Большой совместный эффект",
@@ -378,14 +382,14 @@ internal static class BrowserEditorTests
             var store = new JsonUiPreferencesStore(paths);
             Check((await store.LoadAsync()) is { PresetColumns: 2, ActiveColumns: 2,
                 CompactActiveActions: false, CompactUserPresets: false, CompactPresets: false,
-                ShowTemplateDescriptions: true }, "Default layout changed.");
+                ShowTemplateDescriptions: false }, "Default layout changed.");
             paths.EnsureExists();
             await File.WriteAllTextAsync(Path.Combine(paths.RootDirectory, "ui-preferences.json"),
                 "{\"activeCategory\":\"player\",\"presetCategory\":\"world\",\"presetColumns\":4,\"automaticPresetColumns\":true}");
             Check(await store.LoadAsync() is { ActiveColumns: 2, AutomaticActiveColumns: false,
                 PresetColumns: 4, AutomaticPresetColumns: true,
                 CompactActiveActions: false, CompactUserPresets: false, CompactPresets: false,
-                ShowTemplateDescriptions: true },
+                ShowTemplateDescriptions: false },
                 "Legacy view preferences did not preserve preset layout or initialize the active grid.");
             var preferences = new UiPreferences
             {

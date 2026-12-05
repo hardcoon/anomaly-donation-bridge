@@ -158,6 +158,25 @@ internal static class DonationCurrencyPriceCalculator
         return SupportedCurrencies.Where(selected.Contains).ToArray();
     }
 
+    internal static decimal? SortAmountInRubles(IEnumerable<TriggerRule> rules, IReadOnlyDictionary<string, decimal>? rublesPerUnit)
+    {
+        decimal? rublePrice = null, convertedPrice = null;
+        foreach (var rule in rules)
+        {
+            if (!rule.Enabled || rule.Amount < 0 || !Money.TryNormalizeCurrency(rule.Currency, out var currency)) continue;
+            if (currency == "RUB")
+            {
+                rublePrice = Math.Min(rublePrice ?? rule.Amount, rule.Amount);
+                continue;
+            }
+            if (rublesPerUnit is null || !rublesPerUnit.TryGetValue(currency, out var rate) || rate <= 0 ||
+                (rate > 1m && rule.Amount > decimal.MaxValue / rate)) continue;
+            var amount = rule.Amount * rate;
+            convertedPrice = Math.Min(convertedPrice ?? amount, amount);
+        }
+        return rublePrice ?? convertedPrice;
+    }
+
     public static IReadOnlyList<TriggerRule> CalculateAll(
         TriggerRule seed,
         ExchangeRateSnapshot snapshot,

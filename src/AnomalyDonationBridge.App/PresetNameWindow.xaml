@@ -14,6 +14,8 @@
             <CheckBox x:Name="CopyUserPresetsBox"
                       Content="Перенести пользовательские шаблоны из текущего профиля"
                       IsChecked="True" Visibility="Collapsed" Margin="0,12,0,0" />
+            <CheckBox x:Name="CopyTemplateTagsBox" Content="Скопировать теги из текущего профиля"
+                      IsChecked="True" Visibility="Collapsed" Margin="0,12,0,0" />
             <CheckBox x:Name="CopyVotingsBox" Content="Копировать голосования из текущего профиля"
                       IsChecked="True" Visibility="Collapsed" Margin="0,12,0,0" />
             <TextBlock x:Name="CopyVotingsHint" Text="Копии будут выключены, без голосов и результатов."

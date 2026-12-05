@@ -121,7 +121,7 @@ internal static class SequenceEditorTests
         var exportPath = Path.Combine(temporary.Path, "preview.txt");
         var previewRowCount = 0;
         ActivePresetExportOptions? initialOptions = null;
-        var chosenOptions = new ActivePresetExportOptions(AmountFirst: true, NumberRows: false);
+        var chosenOptions = new ActivePresetExportOptions(AmountFirst: true, NumberRows: false, ShowTagHeadings: false);
         model.ShowActivePresetExport = (rows, options) =>
         {
             previewRowCount = rows.Count;
@@ -129,16 +129,20 @@ internal static class SequenceEditorTests
             return new ActivePresetExportSelection(exportPath, chosenOptions);
         };
         await model.ExportActivePresetsAsync();
-        Check(initialOptions is { AmountFirst: false, NumberRows: true } && previewRowCount == 2,
-            "Default format or grouped export changed.");
-        var exported = File.ReadAllText(exportPath);
+        Check(initialOptions is { AmountFirst: false, NumberRows: true, ShowTagHeadings: true } && previewRowCount == 2,
+            "Default format or expanded-group export changed.");
+        var exported = File.ReadAllLines(exportPath);
         Check(File.ReadAllBytes(exportPath).Take(3).SequenceEqual(new byte[] { 239, 187, 191 }) &&
-            exported.Contains("100 RUB, от 2.25 USD: Шаблонов: 3", StringComparison.Ordinal) && !exported.Contains('№'),
-            "The selected amount-first format, BOM, group name or disabled numbering is missing.");
+            exported.SequenceEqual(["250 RUB: " + other.DisplayName, "100 RUB, от 2.25 USD: Шаблонов: 3"]),
+            "Export lost the single group row, selected amount-first format, BOM or numbering choice.");
+        model.ActiveBrowser.VisibleEntries.Single(entry => entry.IsGroup).Group!.IsExpanded = false;
+        Check(model.ActiveBrowser.BuildExportActions().Select(action => action.DisplayName).SequenceEqual([other.DisplayName, "Шаблонов: 3"]),
+            "Collapsing the price group changed the exported group name.");
         model.ShowTemplateDescriptions = !model.ShowTemplateDescriptions;
         await runtime.UpdateUiPreferencesAsync(current => current);
-        Check(await new JsonUiPreferencesStore(paths).LoadAsync() is { ActiveExportAmountFirst: true, ActiveExportNumberRows: false },
-            "Saving browser preferences reset the export format or numbering.");
+        Check(await new JsonUiPreferencesStore(paths).LoadAsync() is
+            { ActiveExportAmountFirst: true, ActiveExportNumberRows: false, ActiveExportShowTagHeadings: false },
+            "Saving browser preferences reset the export format, numbering or tag headings.");
 
         // Exercise the saved undo independently of WPF input and preserve a later rename.
         var undo = await runtime.MoveActivePriceAsync(profile.Id, moved.Id, targetKey, other.Id, ActionPriceOrdering.GroupKey(other)!);

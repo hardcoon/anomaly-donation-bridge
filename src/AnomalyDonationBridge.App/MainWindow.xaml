@@ -56,11 +56,17 @@
         </Style>
         <Style x:Key="SearchEmptyTitleStyle" TargetType="TextBlock">
             <Setter Property="Text" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}" />
-            <Style.Triggers><DataTrigger Binding="{Binding HasTemplateSearchText}" Value="True"><Setter Property="Text" Value="Ничего не найдено" /></DataTrigger></Style.Triggers>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasTemplateSearchText}" Value="True"><Setter Property="Text" Value="Ничего не найдено" /></DataTrigger>
+                <DataTrigger Binding="{Binding HasSelectedTemplateTagFilters}" Value="True"><Setter Property="Text" Value="Нет карточек по этим фильтрам" /></DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="SearchEmptyHintStyle" TargetType="TextBlock">
             <Setter Property="Text" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}" />
-            <Style.Triggers><DataTrigger Binding="{Binding HasTemplateSearchText}" Value="True"><Setter Property="Text" Value="Измените запрос, категорию или очистите поиск, чтобы сбросить фильтр." /></DataTrigger></Style.Triggers>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasTemplateSearchText}" Value="True"><Setter Property="Text" Value="Измените запрос, категорию или очистите поиск, чтобы сбросить фильтр." /></DataTrigger>
+                <DataTrigger Binding="{Binding HasSelectedTemplateTagFilters}" Value="True"><Setter Property="Text" Value="Измените категорию или выбор тегов." /></DataTrigger>
+            </Style.Triggers>
         </Style>
         <local:ParameterColumnWidthConverter x:Key="ParameterColumnWidth" />
         <Style x:Key="ThemeChoiceStyle" TargetType="RadioButton">
@@ -91,71 +97,45 @@
                 </ControlTemplate>
             </Setter.Value></Setter>
         </Style>
-        <Style x:Key="CategoryTabStyle" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Padding" Value="10,7" />
-            <Setter Property="Template"><Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="TabSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}" Margin="0,0,3,0">
-                        <ContentPresenter />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
-                            <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource TriggerChipBrush}" />
-                            <Setter TargetName="TabSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
-                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="TabSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value></Setter>
-        </Style>
         <DataTemplate x:Key="CategoryTabsTemplate">
-            <ListBox ItemsSource="{x:Static vm:ActionBrowserViewModel.Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" SelectionChanged="CategoryTabs_SelectionChanged"
-                     Background="Transparent" BorderThickness="0" Padding="0" FontSize="12"
-                     ItemContainerStyle="{StaticResource CategoryTabStyle}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                     AutomationProperties.Name="Категории действий">
-                <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
+            <StackPanel>
+                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+                    <ListBox ItemsSource="{x:Static vm:ActionBrowserViewModel.Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" SelectionChanged="CategoryTabs_SelectionChanged"
+                             Background="Transparent" BorderThickness="0" Padding="0" FontSize="12"
+                             ItemContainerStyle="{StaticResource CategoryTabStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             AutomationProperties.Name="Категории действий">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource QuickTemplateTagPanelTemplate}" />
+            </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="BrowserViewTemplate">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                <CheckBox Content="Описание" VerticalAlignment="Center" Margin="0,0,14,0"
-                          Visibility="{Binding CompactMode, Converter={StaticResource InverseBooleanConverter}}"
-                          IsChecked="{Binding DataContext.ShowTemplateDescriptions, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
-                          ToolTip="Показывать описания и выбранные настройки карточек во всех разделах шаблонов" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Click="TemplateSort_Click" Style="{StaticResource BrowserToolbarButtonStyle}" AutomationProperties.Name="Сортировка"
+                        Visibility="{Binding SupportsTags, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TemplateSortLabelTemplate}" />
+                </Button>
+                <Button Click="TemplateTagView_Click" Style="{StaticResource BrowserToolbarButtonStyle}" AutomationProperties.Name="Вид тегов"
+                        Visibility="{Binding SupportsTags, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TemplateTagViewLabelTemplate}" />
+                </Button>
                 <ComboBox Width="182" Height="34" MinHeight="34" Padding="8,4"
                           ItemsSource="{x:Static vm:ActionBrowserViewModel.ViewOptions}" DisplayMemberPath="Label"
                           SelectedItem="{Binding SelectedView, Mode=TwoWay}"
-                          AutomationProperties.Name="Вид шаблонов" ToolTip="Компактный список или число колонок сетки" />
+                          local:TemplateViewOptions.HasDescriptionOption="True"
+                          local:TemplateViewOptions.ShowDescriptions="{Binding DataContext.ShowTemplateDescriptions, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                          AutomationProperties.Name="Вид шаблонов" ToolTip="Вид карточек" />
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="ActiveBrowserToolbarTemplate">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="Экспорт для стрима…"
-                        HorizontalAlignment="Right" Height="34" Padding="11,4" Margin="0,0,8,0"
-                        Style="{StaticResource GhostButtonStyle}"
-                        ToolTip="Сохранить TXT: порядковый номер, название и все назначенные цены в текущем порядке"
+                <Button Content="Экспорт для стрима…" Style="{StaticResource BrowserToolbarButtonStyle}"
+                        HorizontalAlignment="Right"
+                        ToolTip="Сохранить список в TXT с учётом выбранных тегов и порядка"
                         Command="{Binding ExportActivePresetsCommand}" />
-                <Button Content="Сортировка ▾"
-                        HorizontalAlignment="Right" Height="34" Padding="11,4"
-                        Style="{StaticResource GhostButtonStyle}" Click="CardMenu_Click"
-                        ToolTip="Сортировать по минимальной назначенной сумме; валюты сравниваются как числа без конвертации">
-                    <Button.ContextMenu>
-                        <ContextMenu Placement="Bottom" VerticalOffset="6">
-                            <MenuItem Header="По возрастанию цены"
-                                      Command="{Binding PlacementTarget.DataContext.SortActiveByPriceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="ascending" />
-                            <MenuItem Header="По убыванию цены"
-                                      Command="{Binding PlacementTarget.DataContext.SortActiveByPriceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                      CommandParameter="descending" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
                 <ContentPresenter Content="{Binding ActiveBrowser}" ContentTemplate="{StaticResource BrowserViewTemplate}" />
             </StackPanel>
         </DataTemplate>
@@ -916,7 +896,7 @@
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Left" Text="⠿" FontSize="15" Margin="0,0,6,0"
                                VerticalAlignment="Center" Cursor="SizeAll" Foreground="{DynamicResource MutedBrush}"
-                               ToolTip="Перетащите карточку на шаблон или группу с нужной ценой">
+                               AutomationProperties.Name="Перетащить в группу по цене">
                         <TextBlock.Style><Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers><MultiDataTrigger>
@@ -941,11 +921,11 @@
                         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
                             <DataTrigger Binding="{Binding IsPreset}" Value="False">
                                 <Setter Property="Cursor" Value="SizeAll" />
-                                <Setter Property="ToolTip" Value="Перетащите карточку на шаблон или группу с нужной ценой" />
                             </DataTrigger>
                         </Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
                 </DockPanel>
+                <local:TemplateTagStrip Margin="0,5,0,0" />
                 <local:TemplateDescriptionTextBlock Description="{Binding Description}" HandlerId="{Binding HandlerId}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,5,0,0"
                            Visibility="{Binding DataContext.ShowTemplateDescriptions, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding OriginLabel}" Foreground="{DynamicResource BlueBrush}" FontSize="11" Margin="0,4,0,0">
@@ -991,6 +971,8 @@
                                 <ContextMenu Placement="Bottom" VerticalOffset="6" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                     <MenuItem Header="Сумма" local:ButtonVisual.Glyph="&#xE710;" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="Теги" local:ButtonVisual.Glyph="&#xE8EC;" Click="TemplateTagPickerMenu_Click"
+                                              Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}" />
                                     <MenuItem Header="Горячая клавиша" local:ButtonVisual.Glyph="&#xE765;" Visibility="{Binding IsPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddPresetHotkeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
                                     <MenuItem Header="В активные" local:ButtonVisual.Glyph="&#xE8FD;" Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}"
@@ -1084,6 +1066,8 @@
                                 <ContextMenu Placement="Bottom" VerticalOffset="6" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                     <MenuItem Header="Сумма" local:ButtonVisual.Glyph="&#xE710;" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="Теги" local:ButtonVisual.Glyph="&#xE8EC;" Click="TemplateTagPickerMenu_Click"
+                                              Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}" />
                                     <MenuItem Header="Горячая клавиша" local:ButtonVisual.Glyph="&#xE765;" Visibility="{Binding IsPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddPresetHotkeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
                                     <MenuItem Header="В активные" local:ButtonVisual.Glyph="&#xE8FD;" Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}"
@@ -1129,7 +1113,12 @@
                     local:ActivePriceDrag.IsTarget="True">
                 <Border BorderBrush="{DynamicResource ActionRowMarkerBrush}" BorderThickness="3,0,0,0" Padding="8,3,4,3">
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition><ColumnDefinition.Style><Style TargetType="ColumnDefinition"><Setter Property="Width" Value="54" /><Style.Triggers><DataTrigger Binding="{Binding IsSequenceStep}" Value="True"><Setter Property="Width" Value="0" /></DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition><ColumnDefinition Width="2*" MinWidth="100" /><ColumnDefinition Width="2*" MinWidth="80" /><ColumnDefinition Width="2*" MinWidth="150" MaxWidth="360" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition><ColumnDefinition.Style><Style TargetType="ColumnDefinition"><Setter Property="Width" Value="54" /><Style.Triggers><DataTrigger Binding="{Binding IsSequenceStep}" Value="True"><Setter Property="Width" Value="0" /></DataTrigger></Style.Triggers></Style></ColumnDefinition.Style></ColumnDefinition>
+                            <ColumnDefinition Width="2*" MinWidth="100" />
+                            <ColumnDefinition Width="2*" MinWidth="80" />
+                            <ColumnDefinition Width="2*" MinWidth="150" MaxWidth="360" />
+                        </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource CompactOrdinalBadgeStyle}">
                             <TextBlock Text="{Binding VisualDisplayOrdinalLabel}" FontFamily="Consolas" FontSize="12"
                                        Foreground="{DynamicResource AccentBrush}" />
@@ -1137,15 +1126,19 @@
                         <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0"
                                    Cursor="SizeAll" />
-                        <ItemsControl Grid.Column="2" ItemsSource="{Binding Triggers}" Margin="0,0,8,0"
-                                      VerticalAlignment="Center" ToolTip="Все назначенные суммы">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Grid.Column="2" Text="—" FontFamily="Consolas" Foreground="{DynamicResource InfoTextBrush}"
-                                   VerticalAlignment="Center" Visibility="{Binding HasTriggers, Converter={StaticResource InverseBooleanConverter}}" />
+                        <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                            <local:TemplateTagStrip DockPanel.Dock="Right" IsCompact="True" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <Grid>
+                                <ItemsControl ItemsSource="{Binding Triggers}" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Все назначенные суммы">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="—" FontFamily="Consolas" Foreground="{DynamicResource InfoTextBrush}"
+                                           VerticalAlignment="Center" Visibility="{Binding HasTriggers, Converter={StaticResource InverseBooleanConverter}}" />
+                            </Grid>
+                        </DockPanel>
                         <local:CardToolbarPanel Grid.Column="3" VerticalAlignment="Center">
-<Button local:ButtonVisual.Glyph="&#xE713;" Content="Настроить" Click="ConfigureAction_Click" Padding="6,4"
+                            <Button local:ButtonVisual.Glyph="&#xE713;" Content="Настроить" Click="ConfigureAction_Click" Padding="6,4"
                                 AutomationProperties.Name="Настроить параметры шаблона" />
                         <Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Content="+ Сумма" Padding="6,4"
                                 Command="{Binding DataContext.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -1164,6 +1157,8 @@
                                 <ContextMenu Placement="Bottom" VerticalOffset="6" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                     <MenuItem Header="Сумма" local:ButtonVisual.Glyph="&#xE710;" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="Теги" local:ButtonVisual.Glyph="&#xE8EC;" Click="TemplateTagPickerMenu_Click"
+                                              Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}" />
                                     <MenuItem Header="Горячая клавиша" local:ButtonVisual.Glyph="&#xE765;" Visibility="{Binding IsPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddPresetHotkeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
                                     <MenuItem Header="В активные" local:ButtonVisual.Glyph="&#xE8FD;" Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}"
@@ -1201,22 +1196,31 @@
             <Border Style="{StaticResource ActionRowCardStyle}" Margin="0,0,0,2" MinHeight="38">
                 <Border BorderBrush="{DynamicResource ActionRowMarkerBrush}" BorderThickness="3,0,0,0" Padding="8,3,4,3">
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="54" /><ColumnDefinition Width="2*" MinWidth="100" /><ColumnDefinition Width="1*" MinWidth="80" /><ColumnDefinition Width="2.5*" MinWidth="190" MaxWidth="520" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="54" />
+                            <ColumnDefinition Width="2*" MinWidth="100" />
+                            <ColumnDefinition Width="1*" MinWidth="80" />
+                            <ColumnDefinition Width="2.5*" MinWidth="190" MaxWidth="520" />
+                        </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource CompactOrdinalBadgeStyle}">
                             <TextBlock Text="{Binding DisplayOrdinalLabel}" FontFamily="Consolas" FontSize="12"
                                        Foreground="{DynamicResource AccentBrush}" />
                         </Border>
                         <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <ItemsControl Grid.Column="2" ItemsSource="{Binding FirstThreeTriggers}" Margin="0,0,8,0"
-                                      VerticalAlignment="Center" ToolTip="Первые три назначенные суммы">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Grid.Column="2" Text="—" FontFamily="Consolas" Foreground="{DynamicResource InfoTextBrush}"
-                                   VerticalAlignment="Center" Visibility="{Binding HasTriggers, Converter={StaticResource InverseBooleanConverter}}" />
+                        <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                            <local:TemplateTagStrip DockPanel.Dock="Right" IsCompact="True" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <Grid>
+                                <ItemsControl ItemsSource="{Binding FirstThreeTriggers}" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Первые три назначенные суммы">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="—" FontFamily="Consolas" Foreground="{DynamicResource InfoTextBrush}"
+                                           VerticalAlignment="Center" Visibility="{Binding HasTriggers, Converter={StaticResource InverseBooleanConverter}}" />
+                            </Grid>
+                        </DockPanel>
                         <local:CardToolbarPanel Grid.Column="3" VerticalAlignment="Center">
-<Button local:ButtonVisual.Glyph="&#xE713;" Content="Настроить" Click="ConfigureAction_Click" Padding="6,4"
+                            <Button local:ButtonVisual.Glyph="&#xE713;" Content="Настроить" Click="ConfigureAction_Click" Padding="6,4"
                                 AutomationProperties.Name="Настроить параметры шаблона" />
                         <Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Content="+ Сумма" Padding="6,4"
                                 Command="{Binding DataContext.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -1240,6 +1244,8 @@
                                 <ContextMenu Placement="Bottom" VerticalOffset="6" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                     <MenuItem Header="Сумма" local:ButtonVisual.Glyph="&#xE710;" Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="Теги" local:ButtonVisual.Glyph="&#xE8EC;" Click="TemplateTagPickerMenu_Click"
+                                              Visibility="{Binding IsBuiltInPreset, Converter={StaticResource InverseBooleanConverter}}" />
                                     <MenuItem Header="Горячая клавиша" local:ButtonVisual.Glyph="&#xE765;" Visibility="{Binding IsPreset, Converter={StaticResource InverseBooleanConverter}}"
                                               Command="{Binding PlacementTarget.Tag.AddPresetHotkeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}" />
                                     <MenuItem Header="В активные" local:ButtonVisual.Glyph="&#xE8FD;" Visibility="{Binding IsUserPreset, Converter={StaticResource BoolToVisibility}}"
@@ -1321,12 +1327,16 @@
                                 <TextBlock Grid.Column="3" Text="{Binding DisplayName}" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center" Margin="6,0,12,0" ToolTip="{Binding CountLabel}" />
-                                <ItemsControl Grid.Column="4" ItemsSource="{Binding SharedTriggers}" Margin="0,0,8,0"
-                                              IsHitTestVisible="False" VerticalAlignment="Center"
-                                              ToolTip="Общие суммы вложенных шаблонов">
-                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <DockPanel Grid.Column="4" VerticalAlignment="Center">
+                                    <local:TemplateTagStrip DockPanel.Dock="Right" IsCompact="True" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                            AutomationProperties.Name="Теги группы" />
+                                    <ItemsControl ItemsSource="{Binding SharedTriggers}" Margin="0,0,8,0"
+                                                  IsHitTestVisible="False" VerticalAlignment="Center"
+                                                  ToolTip="Общие суммы вложенных шаблонов">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DockPanel>
                             </Grid>
                             <Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Grid.Column="1" Content="+ Сумма" Padding="10,4" MinWidth="82" Margin="0,0,6,0"
                                     Command="{Binding DataContext.AddPriceGroupTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -1387,12 +1397,16 @@
                                            Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center" Margin="6,0,0,0" ToolTip="{Binding CountLabel}" />
                             </Grid>
-                            <ItemsControl Grid.Column="2" ItemsSource="{Binding SharedTriggers}" Margin="0,0,8,0"
-                                          IsHitTestVisible="False" VerticalAlignment="Center"
-                                          ToolTip="Общие суммы вложенных шаблонов">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                                <local:TemplateTagStrip DockPanel.Dock="Right" IsCompact="True" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                        AutomationProperties.Name="Теги группы" />
+                                <ItemsControl ItemsSource="{Binding SharedTriggers}" Margin="0,0,8,0"
+                                              IsHitTestVisible="False" VerticalAlignment="Center"
+                                              ToolTip="Общие суммы вложенных шаблонов">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><StaticResource ResourceKey="CompactPriceChipTemplate" /></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DockPanel>
                             <local:CardToolbarPanel Grid.Column="3" VerticalAlignment="Center"><Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Content="+ Сумма" Padding="6,4"
                                     Command="{Binding DataContext.AddPriceGroupTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}" />
@@ -1436,6 +1450,9 @@
                     <Style.Triggers><DataTrigger Binding="{Binding IsGroup}" Value="True">
                         <Setter Property="Content" Value="{Binding Group}" />
                         <Setter Property="ContentTemplate" Value="{StaticResource ActivePriceGroupCardTemplate}" />
+                    </DataTrigger><DataTrigger Binding="{Binding IsTagGroup}" Value="True">
+                        <Setter Property="Content" Value="{Binding TagGroup}" />
+                        <Setter Property="ContentTemplate" Value="{StaticResource TemplateTagGroupHeaderTemplate}" />
                     </DataTrigger></Style.Triggers>
                 </Style></ContentControl.Style>
             </ContentControl>
@@ -1448,7 +1465,27 @@
                     <Style.Triggers><DataTrigger Binding="{Binding IsGroup}" Value="True">
                         <Setter Property="Content" Value="{Binding Group}" />
                         <Setter Property="ContentTemplate" Value="{StaticResource CompactActivePriceGroupRowTemplate}" />
+                    </DataTrigger><DataTrigger Binding="{Binding IsTagGroup}" Value="True">
+                        <Setter Property="Content" Value="{Binding TagGroup}" />
+                        <Setter Property="ContentTemplate" Value="{StaticResource TemplateTagGroupHeaderTemplate}" />
                     </DataTrigger></Style.Triggers>
+                </Style></ContentControl.Style>
+            </ContentControl>
+        </DataTemplate>
+        <DataTemplate x:Key="UserPresetEntryTemplate" DataType="{x:Type vm:ActiveActionListEntryViewModel}">
+            <ContentControl>
+                <ContentControl.Style><Style TargetType="ContentControl">
+                    <Setter Property="Content" Value="{Binding Action}" />
+                    <Setter Property="ContentTemplate" Value="{StaticResource PresetCardTemplateV2}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding DataContext.UserPresetBrowser.CompactMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                            <Setter Property="ContentTemplate" Value="{StaticResource CompactUserPresetRowTemplate}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsTagGroup}" Value="True">
+                            <Setter Property="Content" Value="{Binding TagGroup}" />
+                            <Setter Property="ContentTemplate" Value="{StaticResource TemplateTagGroupHeaderTemplate}" />
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style></ContentControl.Style>
             </ContentControl>
         </DataTemplate>
@@ -1589,8 +1626,7 @@
                                   Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <Grid x:Name="TemplateSearchCell" Margin="0,0,8,0">
-                                    <Border x:Name="TemplateSearchSurface" Height="34" Width="{Binding ActualWidth, ElementName=TemplateSearchCell}" MaxWidth="270"
-                                                VerticalAlignment="Center" HorizontalAlignment="Left"
+                                    <Border x:Name="TemplateSearchSurface" Height="34" VerticalAlignment="Center" HorizontalAlignment="Stretch"
                                             Background="{DynamicResource InputBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}"
                                             Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
                                         <Border.Style><Style TargetType="Border">
@@ -1632,7 +1668,7 @@
                                         </Grid>
                                     </Border>
                                 </Grid>
-                                <ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalContentAlignment="Right">
+                                <ContentControl x:Name="WideTemplateTools" Grid.Column="1" VerticalAlignment="Center" HorizontalContentAlignment="Right">
                                     <ContentControl.Style><Style TargetType="ContentControl">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="0">
@@ -1672,7 +1708,7 @@
                     </Grid>
                 </ControlTemplate>
             </TabControl.Template>
-            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" ToolTip="Активные" AutomationProperties.Name="Активные">
+            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" AutomationProperties.Name="Активные">
                 <TabItem.Header>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -1738,7 +1774,7 @@
                 </Border>
             </TabItem>
 
-            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" ToolTip="Пользовательские шаблоны" AutomationProperties.Name="Пользовательские шаблоны">
+            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" AutomationProperties.Name="Пользовательские шаблоны">
                 <TabItem.Header>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -1754,17 +1790,16 @@
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                         <ContentPresenter Content="{Binding UserPresetBrowser}" ContentTemplate="{StaticResource CategoryTabsTemplate}" Margin="0,0,0,6" />
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl x:Name="UserPresetsList" ItemsSource="{Binding UserPresetBrowser.VisibleActions, Mode=OneWay}"
+                            <ItemsControl x:Name="UserPresetsList" ItemsSource="{Binding UserPresetBrowser.VisibleEntries, Mode=OneWay}"
                                           HorizontalAlignment="Stretch" Margin="0,0,4,2" AlternationCount="2">
                                 <ItemsControl.Style>
                                     <Style TargetType="ItemsControl">
-                                        <Setter Property="ItemTemplate" Value="{StaticResource PresetCardTemplateV2}" />
+                                        <Setter Property="ItemTemplate" Value="{StaticResource UserPresetEntryTemplate}" />
                                         <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate>
                                             <local:ActionCardPanel MinimumColumnWidth="380" MaximumColumns="5" Columns="{Binding UserPresetBrowser.EffectiveColumns}" />
                                         </ItemsPanelTemplate></Setter.Value></Setter>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding UserPresetBrowser.CompactMode}" Value="True">
-                                                <Setter Property="ItemTemplate" Value="{StaticResource CompactUserPresetRowTemplate}" />
                                                 <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></Setter.Value></Setter>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -1791,7 +1826,7 @@
                 </Border>
             </TabItem>
 
-            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" ToolTip="Шаблоны" AutomationProperties.Name="Шаблоны">
+            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" AutomationProperties.Name="Шаблоны">
                 <TabItem.Header>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -1848,7 +1883,7 @@
                 </Border>
             </TabItem>
 
-            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" ToolTip="История" AutomationProperties.Name="История">
+            <TabItem DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}" AutomationProperties.Name="История">
                 <TabItem.Header>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -1946,7 +1981,7 @@
                 </Border>
             </TabItem>
             <TabItem x:Name="SettingsNavigationTab" DockPanel.Dock="Bottom" Style="{StaticResource SidebarTabItemStyle}"
-                     ToolTip="Настройки" AutomationProperties.Name="Настройки">
+                     AutomationProperties.Name="Настройки">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <local:VectorIcon Glyph="&#xE713;" Width="16" Height="16" VerticalAlignment="Center" />
@@ -1957,7 +1992,7 @@
                 <ContentControl x:Name="WideSettingsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </TabItem>
             <TabItem x:Name="VotingNavigationTab" DockPanel.Dock="Top" Tag="SectionBreak" Style="{StaticResource SidebarTabItemStyle}"
-                     ToolTip="Голосования" AutomationProperties.Name="Голосования">
+                     AutomationProperties.Name="Голосования">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <local:VectorIcon Glyph="&#xEB05;" Width="16" Height="16" VerticalAlignment="Center" />
@@ -1968,7 +2003,7 @@
                 <ContentControl x:Name="WideVotingHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </TabItem>
             <TabItem x:Name="ViewerChatNavigationTab" DockPanel.Dock="Top" Style="{StaticResource SidebarTabItemStyle}"
-                     ToolTip="Чат зрителей" AutomationProperties.Name="Чат зрителей">
+                     AutomationProperties.Name="Чат зрителей">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <local:VectorIcon Glyph="&#xE8F2;" Width="16" Height="16" VerticalAlignment="Center" />
@@ -1977,6 +2012,28 @@
                     </StackPanel>
                 </TabItem.Header>
                 <ContentControl x:Name="WideViewerChatHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </TabItem>
+            <TabItem x:Name="SafeZoneNavigationTab" DockPanel.Dock="Bottom" Style="{StaticResource SidebarTabItemStyle}"
+                     AutomationProperties.Name="Безопасная зона">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <local:VectorIcon Glyph="&#xEA18;" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="Безопасная зона" Margin="8,0,0,0"
+                                   Visibility="{Binding IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ContentControl x:Name="WideSafeZoneHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </TabItem>
+            <TabItem x:Name="TagsNavigationTab" DockPanel.Dock="Bottom" Style="{StaticResource SidebarTabItemStyle}"
+                     AutomationProperties.Name="Теги">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <local:VectorIcon Glyph="&#xE8EC;" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="Теги" Margin="8,0,0,0"
+                                   Visibility="{Binding IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ContentControl x:Name="WideTagsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </TabItem>
         </TabControl>
     </Grid>

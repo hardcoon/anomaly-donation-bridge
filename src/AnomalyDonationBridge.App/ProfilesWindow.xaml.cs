@@ -45,11 +45,12 @@ public partial class ProfilesWindow : FluentDialogWindow
         var dialog = new PresetNameWindow(
             "Название нового профиля",
             "Новый профиль",
-            showCopyUserPresets: true, showCopyVotings: true) { Owner = this };
+            showCopyUserPresets: true, showCopyVotings: true, showCopyTemplateTags: true) { Owner = this };
         if (AppDialogs.ShowModal(dialog) != true) return;
         await RunAsync(async () =>
         {
-            var profile = await _runtime.CreateProfileAsync(dialog.PresetName, dialog.CopyUserPresets, copyVotings: dialog.CopyVotings);
+            var profile = await _runtime.CreateProfileAsync(dialog.PresetName, dialog.CopyUserPresets,
+                copyVotings: dialog.CopyVotings, copyTemplateTags: dialog.CopyTemplateTags);
             Reload(profile.Id);
         });
     }
@@ -70,7 +71,7 @@ public partial class ProfilesWindow : FluentDialogWindow
     {
         if (Selected is not { } selected) return;
         if (!AppDialogs.Confirm(this, "Удаление профиля",
-                $"Удалить профиль «{selected.Name}» вместе с его шаблонами и голосованиями?\n\nОжидающие результаты его голосований будут отменены. История и очередь донатов останутся без изменений.",
+                $"Удалить профиль «{selected.Name}» вместе с его шаблонами, тегами и голосованиями?\n\nОжидающие результаты его голосований будут отменены. История и очередь донатов останутся без изменений.",
                 "Удалить")) return;
         await RunAsync(async () =>
         {

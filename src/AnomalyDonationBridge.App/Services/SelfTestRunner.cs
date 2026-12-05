@@ -110,7 +110,9 @@ public static class SelfTestRunner
                 {
                     ShowInTaskbar = false,
                     ShowActivated = false,
-                    WindowState = WindowState.Minimized,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -32_000,
+                    Top = -32_000,
                     Opacity = 0
                 };
                 mainWindow.Show();
@@ -195,21 +197,21 @@ public static class SelfTestRunner
                 await Dispatcher.Yield(DispatcherPriority.Render);
                 ValidateWritableTargetBindings(triggerEditorWindow);
                 ValidateThemedControlTemplates(expectLight: false);
-                ValidateThemePalette(mainWindow, expectLight: false);
+                await ValidateThemePaletteAsync(mainWindow, viewModel, expectLight: false);
 
                 await viewModel.SetLightThemeAsync(true);
                 mainWindow.UpdateLayout();
                 triggerEditorWindow.UpdateLayout();
                 await Dispatcher.Yield(DispatcherPriority.Render);
                 ValidateThemedControlTemplates(expectLight: true);
-                ValidateThemePalette(mainWindow, expectLight: true);
+                await ValidateThemePaletteAsync(mainWindow, viewModel, expectLight: true);
 
                 await viewModel.SetLightThemeAsync(false);
                 mainWindow.UpdateLayout();
                 triggerEditorWindow.UpdateLayout();
                 await Dispatcher.Yield(DispatcherPriority.Render);
                 ValidateThemedControlTemplates(expectLight: false);
-                ValidateThemePalette(mainWindow, expectLight: false);
+                await ValidateThemePaletteAsync(mainWindow, viewModel, expectLight: false);
 
                 // Give the app-first named-pipe wait loop time to remain idle. Waiting
                 // for the game is a normal state and must not terminate the process.
@@ -342,7 +344,7 @@ public static class SelfTestRunner
         }
     }
 
-    private static void ValidateThemePalette(MainWindow mainWindow, bool expectLight)
+    private static async Task ValidateThemePaletteAsync(MainWindow mainWindow, MainViewModel viewModel, bool expectLight)
     {
         var background = ThemeColor("BackgroundBrush");
         var text = ThemeColor("TextBrush");
@@ -362,7 +364,12 @@ public static class SelfTestRunner
             throw new InvalidOperationException("The dark palette does not provide a graphite surface with light text.");
         }
 
-        if (mainWindow.Background is not SolidColorBrush windowBackground || windowBackground.Color != background)
+        var expectedBackdrop = ThemeManager.FluentBackdrop;
+        if (mainWindow.WindowBackdropType != expectedBackdrop ||
+            mainWindow.Background is not SolidColorBrush windowBackground ||
+            (expectedBackdrop == Wpf.Ui.Controls.WindowBackdropType.Mica
+                ? windowBackground.Color.A != 0
+                : windowBackground.Color != background))
         {
             throw new InvalidOperationException("The open main window did not update to the selected theme.");
         }
@@ -372,8 +379,9 @@ public static class SelfTestRunner
             throw new InvalidOperationException("Active actions and presets must use alternating row containers.");
         }
 
-        var tabs = EnumerateVisualTree(mainWindow).OfType<TabControl>().First();
-        tabs.SelectedIndex = 2;
+        viewModel.SelectedSectionIndex = 2;
+        await viewModel.TemplateSearchCompletion.WaitAsync(TimeSpan.FromSeconds(10));
+        await Dispatcher.Yield(DispatcherPriority.Loaded);
         mainWindow.UpdateLayout();
         presets.UpdateLayout();
         if (presets.ItemContainerGenerator.ContainerFromIndex(0) is not ContentPresenter firstContainer ||
@@ -406,16 +414,17 @@ public static class SelfTestRunner
         mainWindow.UpdateLayout();
         var tabs = EnumerateVisualTree(mainWindow).OfType<TabControl>().FirstOrDefault()
             ?? throw new InvalidOperationException("The main tab control is missing.");
-        if (tabs.Items.Count != 6)
+        if (tabs.Items.Count != MainViewModel.TemplateTagsSectionIndex + 1 ||
+            mainWindow.FindName("TagsNavigationTab") is not TabItem)
         {
-            throw new InvalidOperationException("The main window must expose the four template/history pages, Settings, and Voting.");
+            throw new InvalidOperationException("The main window must expose the four template/history pages, Settings, Voting, Viewer Chat and Tags.");
         }
         for (var index = 0; index < tabs.Items.Count; index++)
         {
-            tabs.SelectedIndex = index;
+            tabs.SetCurrentValue(Selector.SelectedIndexProperty, index);
             mainWindow.UpdateLayout();
         }
-        tabs.SelectedIndex = 3;
+        tabs.SetCurrentValue(Selector.SelectedIndexProperty, 3);
         mainWindow.UpdateLayout();
         if (!EnumerateVisualTree(mainWindow).OfType<DataGrid>().Any())
         {

@@ -40,22 +40,26 @@ public sealed class ActionCardPanel : Panel
         var itemWidth = Math.Max(0, (width - Gap * (columns - 1)) / columns);
         var heights = new double[columns];
         var nextColumn = 0;
+        var bottom = 0d;
         foreach (UIElement child in InternalChildren)
         {
             if (IsFullWidth(child))
             {
                 var top = heights.Max();
                 child.Measure(new Size(width, double.PositiveInfinity));
-                Array.Fill(heights, top + child.DesiredSize.Height + Gap);
+                bottom = top + child.DesiredSize.Height;
+                Array.Fill(heights, bottom + FullWidthGap(child));
                 nextColumn = 0;
                 continue;
             }
 
             child.Measure(new Size(itemWidth, double.PositiveInfinity));
-            heights[nextColumn] += child.DesiredSize.Height + Gap;
+            var childBottom = heights[nextColumn] + child.DesiredSize.Height;
+            bottom = Math.Max(bottom, childBottom);
+            heights[nextColumn] = childBottom + Gap;
             nextColumn = (nextColumn + 1) % columns;
         }
-        return new Size(width, Math.Max(0, heights.Max() - Gap));
+        return new Size(width, bottom);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -70,7 +74,7 @@ public sealed class ActionCardPanel : Panel
             {
                 var top = heights.Max();
                 child.Arrange(new Rect(0, top, finalSize.Width, child.DesiredSize.Height));
-                Array.Fill(heights, top + child.DesiredSize.Height + Gap);
+                Array.Fill(heights, top + child.DesiredSize.Height + FullWidthGap(child));
                 nextColumn = 0;
                 continue;
             }
@@ -84,5 +88,8 @@ public sealed class ActionCardPanel : Panel
     }
 
     private static bool IsFullWidth(UIElement child) =>
-        child is FrameworkElement { DataContext: ActiveActionListEntryViewModel { IsGroup: true } };
+        child is FrameworkElement { DataContext: ActiveActionListEntryViewModel { CoversFullRow: true } };
+
+    private static double FullWidthGap(UIElement child) =>
+        child is FrameworkElement { DataContext: ActiveActionListEntryViewModel { IsTagGroup: true } } ? 0 : Gap;
 }

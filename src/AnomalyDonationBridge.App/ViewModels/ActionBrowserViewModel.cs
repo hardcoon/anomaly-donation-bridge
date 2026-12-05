@@ -5,12 +5,18 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Threading;
+using AnomalyDonationBridge.App.Services;
 using AnomalyDonationBridge.Core;
+using AnomalyDonationBridge.Persistence;
 
 namespace AnomalyDonationBridge.App.ViewModels;
 
 public sealed record ActionCategory(string Id, string Label);
 public sealed record BrowserViewOption(int Columns, string Label);
+public sealed record TemplateTagGroup(TemplateTag? Tag, int Count)
+{
+    public string Name => Tag?.Name ?? "Без тегов";
+}
 
 public sealed class ActivePriceGroupViewModel : ObservableObject
 {
@@ -18,6 +24,7 @@ public sealed class ActivePriceGroupViewModel : ObservableObject
     private string _displayName;
     private IReadOnlyList<ActionViewModel> _actions;
     private IReadOnlyList<TriggerRuleViewModel> _sharedTriggers;
+    private IReadOnlyList<TemplateTag> _templateTags;
     private int _displayOrdinal;
     private bool _strictSequence;
     private int _groupDelaySeconds;
@@ -26,6 +33,8 @@ public sealed class ActivePriceGroupViewModel : ObservableObject
     internal ActivePriceGroupViewModel(
         string key,
         IReadOnlyList<ActionViewModel> actions,
+        IReadOnlyList<ActionViewModel> visibleActions,
+        IReadOnlyList<TemplateTag> templateTags,
         int displayOrdinal,
         string displayName,
         bool isExpanded,
@@ -34,7 +43,9 @@ public sealed class ActivePriceGroupViewModel : ObservableObject
     {
         Key = key;
         _actions = actions;
-        RenderedActions = new(deferRendering ? [] : actions);
+        VisibleActions = visibleActions;
+        _templateTags = templateTags;
+        RenderedActions = new(deferRendering ? [] : visibleActions);
         _displayOrdinal = displayOrdinal;
         _displayName = displayName;
         _isExpanded = isExpanded;
@@ -43,8 +54,16 @@ public sealed class ActivePriceGroupViewModel : ObservableObject
     }
 
     public string Key { get; }
+    // Group commands always act on every member, even while a filter hides some rows.
     public IReadOnlyList<ActionViewModel> Actions => _actions;
+    internal IReadOnlyList<ActionViewModel> VisibleActions { get; private set; }
     public ObservableCollection<ActionViewModel> RenderedActions { get; }
+    public IReadOnlyList<TemplateTag> TemplateTags => _templateTags;
+    public bool HasTemplateTagBar => _templateTags.Count > 0;
+    public IReadOnlyList<TemplateTagChip> TemplateTagChips => _templateTags.Select(tag => new TemplateTagChip(tag)).ToArray();
+    public IReadOnlyList<TemplateTagChip> CompactTemplateTagChips => _templateTags.Count <= 3
+        ? TemplateTagChips
+        : [.. _templateTags.Take(3).Select(tag => new TemplateTagChip(tag)), new(null, _templateTags.Count - 3)];
     public IReadOnlyList<TriggerRuleViewModel> SharedTriggers => _sharedTriggers;
     public int DisplayOrdinal => _displayOrdinal;
     public string DisplayOrdinalLabel => $"№{DisplayOrdinal}";
@@ -53,19 +72,31 @@ public sealed class ActivePriceGroupViewModel : ObservableObject
         get => _displayName;
         internal set => SetProperty(ref _displayName, value);
     }
-    public string CountLabel => $"Шаблонов: {Actions.Count}";
+    public string CountLabel => VisibleActions.Count < Actions.Count
+        ? $"Показано шаблонов: {VisibleActions.Count} из {Actions.Count}"
+        : $"Шаблонов: {Actions.Count}";
     public string Description => $"Одна сумма запускает {Actions.Count} активных шаблона";
     public bool CanTest => SharedTriggers.Count > 0 && Actions.All(action => action.CanTest);
     public bool StrictSequence { get => _strictSequence; internal set => SetProperty(ref _strictSequence, value); }
     public int GroupDelaySeconds { get => _groupDelaySeconds; internal set => SetProperty(ref _groupDelaySeconds, value); }
-    internal void Refresh(IReadOnlyList<ActionViewModel> actions, int ordinal, string name, bool strict, int delay)
+    internal void Refresh(IReadOnlyList<ActionViewModel> actions, IReadOnlyList<ActionViewModel> visibleActions,
+        IReadOnlyList<TemplateTag> templateTags, int ordinal, string name, bool strict, int delay)
     {
         if (!Actions.SequenceEqual(actions))
         {
             _actions = actions;
             RaisePropertyChanged(nameof(Actions));
-            RaisePropertyChanged(nameof(CountLabel));
             RaisePropertyChanged(nameof(Description));
+        }
+        VisibleActions = visibleActions;
+        RaisePropertyChanged(nameof(CountLabel));
+        if (!_templateTags.SequenceEqual(templateTags))
+        {
+            _templateTags = templateTags;
+            RaisePropertyChanged(nameof(TemplateTags));
+            RaisePropertyChanged(nameof(HasTemplateTagBar));
+            RaisePropertyChanged(nameof(TemplateTagChips));
+            RaisePropertyChanged(nameof(CompactTemplateTagChips));
         }
         if (_displayOrdinal != ordinal)
         {
@@ -98,18 +129,23 @@ public sealed class ActivePriceGroupViewModel : ObservableObject
 
 public sealed class ActiveActionListEntryViewModel
 {
-    private ActiveActionListEntryViewModel(ActionViewModel? action, ActivePriceGroupViewModel? group)
+    private ActiveActionListEntryViewModel(ActionViewModel? action, ActivePriceGroupViewModel? group, TemplateTagGroup? tagGroup = null)
     {
         Action = action;
         Group = group;
+        TagGroup = tagGroup;
     }
 
     public ActionViewModel? Action { get; }
     public ActivePriceGroupViewModel? Group { get; }
     public bool IsGroup => Group is not null;
+    public TemplateTagGroup? TagGroup { get; }
+    public bool IsTagGroup => TagGroup is not null;
+    public bool CoversFullRow => IsGroup || IsTagGroup;
 
     internal static ActiveActionListEntryViewModel Single(ActionViewModel action) => new(action, null);
     internal static ActiveActionListEntryViewModel PriceGroup(ActivePriceGroupViewModel group) => new(null, group);
+    internal static ActiveActionListEntryViewModel TagHeading(TemplateTagGroup group) => new(null, null, group);
 }
 
 public sealed class ActionBrowserViewModel : ObservableObject
@@ -123,6 +159,11 @@ public sealed class ActionBrowserViewModel : ObservableObject
     [new("all", "Все"), new("npc_mutants", "NPC и мутанты"), new("simulation", "Симуляция"), new("player_state", "Состояния игрока"), new("metamorphosis", "Метаморфоз"), new("inventory", "Инвентарь"), new("world", "Мировые события")];
 
     private ActionCategory _selectedCategory = Categories[0];
+    private bool _groupByTags;
+    private TemplatePriceOrder _priceOrder;
+    private IReadOnlyDictionary<string, decimal>? _rublesPerUnit;
+    private HashSet<string> _tagFilter = new(StringComparer.Ordinal);
+    private IReadOnlyList<TemplateTag> _knownTags = Array.Empty<TemplateTag>();
     private int _columns = 2;
     private bool _automaticColumns;
     private bool _compactMode;
@@ -149,10 +190,12 @@ public sealed class ActionBrowserViewModel : ObservableObject
 
     public ActionBrowserViewModel(
         ObservableCollection<ActionViewModel> actions,
-        bool groupEqualPrices = false)
+        bool groupEqualPrices = false, bool supportsTags = false)
     {
         _actions = actions;
         _groupEqualPrices = groupEqualPrices;
+        SupportsTags = supportsTags;
+        _groupByTags = supportsTags;
         // Do not use the shared default view: Active and Presets have independent filters.
         VisibleActions = new ListCollectionView(_visibleActions);
         VisibleEntries = [];
@@ -162,9 +205,67 @@ public sealed class ActionBrowserViewModel : ObservableObject
     }
 
     public ICollectionView VisibleActions { get; }
+    public bool SupportsTags { get; }
     public bool IsUpdating { get => _isUpdating; private set => SetProperty(ref _isUpdating, value); }
     public ObservableCollection<ActiveActionListEntryViewModel> VisibleEntries { get; }
     public IReadOnlyDictionary<string, string> PriceGroupNames => _priceGroupNames;
+    public bool GroupByTags
+    {
+        get => _groupByTags;
+        set
+        {
+            if (!SetProperty(ref _groupByTags, value)) return;
+            RebuildVisibleEntries();
+            PreferencesChanged?.Invoke();
+        }
+    }
+
+    public TemplatePriceOrder PriceOrder
+    {
+        get => _priceOrder;
+        set
+        {
+            if (!Enum.IsDefined(value) || !SetProperty(ref _priceOrder, value)) return;
+            RebuildVisibleEntries();
+            PreferencesChanged?.Invoke();
+        }
+    }
+
+    public int TagFilterCount => _tagFilter.Count;
+    public bool HasTagFilters => _tagFilter.Count > 0;
+    public IReadOnlyList<TemplateTag> KnownTags => _knownTags;
+    public IReadOnlyList<TemplateTag> SelectedTagFilters => _knownTags.Where(tag => _tagFilter.Contains(tag.Id)).ToArray();
+    public bool HasTagFilter(string id) => _tagFilter.Contains(id);
+
+    public void SetTagFilter(IEnumerable<string> ids)
+    {
+        var next = ids.ToHashSet(StringComparer.Ordinal);
+        if (_tagFilter.SetEquals(next)) return;
+        _tagFilter = next;
+        RaisePropertyChanged(nameof(TagFilterCount));
+        RaisePropertyChanged(nameof(HasTagFilters));
+        RaisePropertyChanged(nameof(SelectedTagFilters));
+        RebuildVisibleEntries();
+    }
+
+    public void ToggleTagFilter(string id, bool included) => SetTagFilter(included
+        ? _tagFilter.Append(id) : _tagFilter.Where(value => value != id));
+
+    internal bool SetKnownTags(IReadOnlyList<TemplateTag> tags)
+    {
+        if (_knownTags.SequenceEqual(tags)) return false;
+        _knownTags = tags;
+        RaisePropertyChanged(nameof(KnownTags));
+        var known = tags.Select(tag => tag.Id).ToHashSet(StringComparer.Ordinal);
+        if (!_tagFilter.All(known.Contains)) SetTagFilter(_tagFilter.Where(known.Contains));
+        else
+        {
+            RaisePropertyChanged(nameof(SelectedTagFilters));
+            RebuildVisibleEntries();
+        }
+        return true;
+    }
+
     // Presentation only: never persist this query or change action membership.
     public string SearchText
     {
@@ -286,31 +387,31 @@ public sealed class ActionBrowserViewModel : ObservableObject
             group.IsExpanded = true;
     }
 
-    public IReadOnlyList<ActionDefinition> BuildExportActions()
-    {
-        if (!_groupEqualPrices) return _actions.Select(action => action.Model).ToList();
+    public IReadOnlyList<ActionDefinition> BuildExportActions(string? currentQuery = null) =>
+        BuildExportRows(currentQuery).Where(row => row.Action is not null).Select(row => row.Action!).ToArray();
 
-        var keyed = _actions.Select(action => (Action: action, Key: PriceSignature(action))).ToList();
-        var groups = keyed
-            .Where(item => item.Key is not null)
-            .GroupBy(item => item.Key!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Select(item => item.Action).ToList(), StringComparer.Ordinal);
-        var emitted = new HashSet<string>(StringComparer.Ordinal);
-        var result = new List<ActionDefinition>();
-        foreach (var item in keyed)
+    public IReadOnlyList<ActivePresetExportRow> BuildExportRows(string? currentQuery = null)
+    {
+        var view = Filter(Snapshot(), (currentQuery ?? SearchText).Trim(), SelectedCategory.Id,
+            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, _tagFilter, _knownTags, GroupByTags, PriceOrder,
+            CancellationToken.None);
+        var result = new List<ActivePresetExportRow>();
+        foreach (var entry in view.Entries)
         {
-            if (item.Key is not null && groups[item.Key].Count >= 2)
+            if (entry.TagGroup is { } section)
             {
-                if (!emitted.Add(item.Key)) continue;
-                var members = groups[item.Key];
+                result.Add(new(null, section.Name));
+                continue;
+            }
+            // Filters choose which groups to include. Expansion and partial visibility
+            // affect the screen, but do not split a price group into separate TXT rows.
+            if (entry.GroupKey is { } key && entry.GroupMembers is { } members)
+            {
                 var groupDefinition = members[0].Model.Clone();
-                groupDefinition.DisplayName = GroupName(item.Key, members.Count);
-                result.Add(groupDefinition);
+                groupDefinition.DisplayName = GroupName(key, members.Length);
+                result.Add(new(groupDefinition));
             }
-            else
-            {
-                result.Add(item.Action.Model);
-            }
+            else result.AddRange(entry.Actions.Select(action => new ActivePresetExportRow(action.Model)));
         }
         return result;
     }
@@ -374,6 +475,13 @@ public sealed class ActionBrowserViewModel : ObservableObject
 
     internal void InvalidateSource() => RebuildVisibleEntries();
 
+    internal void SetPriceSortRates(IReadOnlyDictionary<string, decimal>? rublesPerUnit)
+    {
+        if (ReferenceEquals(_rublesPerUnit, rublesPerUnit)) return;
+        _rublesPerUnit = rublesPerUnit;
+        RebuildVisibleEntries();
+    }
+
     private void RebuildVisibleEntries()
     {
         _searchCancellation?.Cancel();
@@ -389,7 +497,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
         _searchItems = Snapshot();
         _sourceDirty = false;
         var result = Filter(_searchItems, SearchText.Trim(), SelectedCategory.Id,
-            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, CancellationToken.None);
+            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, _tagFilter, _knownTags, GroupByTags, PriceOrder, CancellationToken.None);
         foreach (var _ in Synchronize(_visibleActions, result.Actions)) { }
         foreach (var _ in Synchronize(VisibleEntries, CreateEntries(result))) { }
         _presentationCurrent = true;
@@ -434,12 +542,16 @@ public sealed class ActionBrowserViewModel : ObservableObject
         }
         var snapshot = _searchItems;
         var category = SelectedCategory.Id;
+        var tagFilter = _tagFilter;
+        var knownTags = _knownTags;
+        var groupByTags = GroupByTags;
+        var priceOrder = PriceOrder;
         var culture = CultureInfo.CurrentCulture.CompareInfo;
         var dispatcher = Dispatcher.CurrentDispatcher;
         try
         {
             var result = await Task.Run(() => Filter(snapshot, query.Trim(), category, culture,
-                _groupEqualPrices, cancellation.Token), cancellation.Token).ConfigureAwait(false);
+                _groupEqualPrices, tagFilter, knownTags, groupByTags, priceOrder, cancellation.Token), cancellation.Token).ConfigureAwait(false);
             await dispatcher.InvokeAsync(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -452,7 +564,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
                     .Concat(Synchronize(_visibleActions, result.Actions))
                     .Concat(Synchronize(VisibleEntries, entries))
                     .Concat(entries.Where(entry => entry.IsGroup)
-                        .SelectMany(entry => Synchronize(entry.Group!.RenderedActions, entry.Group.Actions)));
+                        .SelectMany(entry => Synchronize(entry.Group!.RenderedActions, entry.Group.VisibleActions)));
                 foreach (var _ in changes)
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
@@ -485,58 +597,113 @@ public sealed class ActionBrowserViewModel : ObservableObject
     }
 
     private sealed record SearchItem(ActionViewModel Action, string Name, string Category,
-        string? PriceKey, bool Strict, int? Delay, int Ordinal);
-    private sealed record SearchEntry(ActionViewModel[] Actions, string? GroupKey, int Ordinal, bool Strict, int Delay);
+        string? PriceKey, decimal? Amount, bool Strict, int? Delay, int Ordinal, IReadOnlyList<TemplateTag> Tags);
+    private sealed record SearchEntry(ActionViewModel[] Actions, string? GroupKey, int Ordinal, bool Strict, int Delay,
+        TemplateTagGroup? TagGroup = null, ActionViewModel[]? GroupMembers = null, IReadOnlyList<TemplateTag>? Tags = null);
     private sealed record SearchResult(ActionViewModel[] Actions, SearchEntry[] Entries,
         Dictionary<ActionViewModel, (int Visual, int Sequence)> Ordinals);
 
     private SearchItem[] Snapshot() => _actions.Select(action => new SearchItem(action, action.DisplayName,
         HasCanonicalSpawnCategory(action.HandlerId) || string.IsNullOrWhiteSpace(action.Model.CategoryId)
             ? CategoryFor(action.HandlerId) : action.Model.CategoryId,
-        _groupEqualPrices ? PriceSignature(action) : null, action.Model.StrictSequence,
-        action.Model.GroupDelaySeconds, action.DisplayOrdinal)).ToArray();
+        _groupEqualPrices ? PriceSignature(action) : null,
+        DonationCurrencyPriceCalculator.SortAmountInRubles(action.Model.Triggers, _rublesPerUnit),
+        action.Model.StrictSequence, action.Model.GroupDelaySeconds, action.DisplayOrdinal, action.TemplateTags)).ToArray();
 
     private static SearchResult Filter(SearchItem[] source, string query, string category, CompareInfo culture,
-        bool groupPrices, CancellationToken token)
+        bool activeList, IReadOnlySet<string> tagFilter, IReadOnlyList<TemplateTag> knownTags,
+        bool groupByTags, TemplatePriceOrder priceOrder, CancellationToken token)
     {
         var visible = new List<SearchItem>();
         foreach (var item in source)
         {
             token.ThrowIfCancellationRequested();
-            if ((category == "all" || item.Category == category) &&
-                culture.IndexOf(item.Name, query, CompareOptions.IgnoreCase) >= 0) visible.Add(item);
+            if (Matches(item, query, category, culture)) visible.Add(item);
         }
         var ordinals = source.ToDictionary(item => item.Action,
-            item => (Visual: groupPrices ? 0 : item.Ordinal, Sequence: 0));
-        var allGroups = source.Where(item => item.PriceKey is not null)
-            .GroupBy(item => item.PriceKey!, StringComparer.Ordinal)
+            item => (Visual: activeList ? 0 : item.Ordinal, Sequence: 0));
+        var priceGroups = source.Where(item => item.PriceKey is not null)
+            .GroupBy(item => item.PriceKey!, StringComparer.Ordinal).Where(group => group.Count() >= 2)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-        var visibleGroups = visible.Where(item => item.PriceKey is not null)
-            .GroupBy(item => item.PriceKey!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Select(item => item.Action).ToArray(), StringComparer.Ordinal);
+        var nameComparer = culture.GetStringComparer(CompareOptions.IgnoreCase);
+        var priority = knownTags.Select((tag, index) => (tag.Id, Index: index))
+            .ToDictionary(item => item.Id, item => item.Index, StringComparer.Ordinal);
+        int Rank(TemplateTag? tag) => tag is null ? int.MaxValue : priority.GetValueOrDefault(tag.Id, int.MaxValue);
+        IOrderedEnumerable<TemplateTag> Prioritize(IEnumerable<TemplateTag> tags) => tags.OrderBy(Rank)
+            .ThenBy(tag => tag.Name, nameComparer).ThenBy(tag => tag.Id, StringComparer.Ordinal);
+        bool PassesTagFilter(IReadOnlyList<TemplateTag> tags) =>
+            tagFilter.Count == 0 || tags.Any(tag => tagFilter.Contains(tag.Id));
+        TemplateTag? FirstTag(SearchEntry row) => Prioritize(row.Tags!
+            .Where(tag => tagFilter.Count == 0 || tagFilter.Contains(tag.Id))).FirstOrDefault();
+
+        // First build functional rows. Tags attach to those rows as a union of their members,
+        // not as a sort key for steps inside a price group.
+        var matched = visible.Select(item => item.Action).ToHashSet();
         var emitted = new HashSet<string>(StringComparer.Ordinal);
-        var visibleActions = visible.Select(item => item.Action).ToHashSet();
+        var structural = new List<SearchEntry>();
         var entries = new List<SearchEntry>();
+        var orderedActions = new List<ActionViewModel>();
         var displayOrdinal = 1;
-        foreach (var item in visible)
+
+        void AddRow(SearchEntry entry)
         {
             token.ThrowIfCancellationRequested();
-            if (item.PriceKey is { } key && visibleGroups[key].Length >= 2)
+            var ordinal = activeList ? displayOrdinal++ : entry.Ordinal;
+            if (entry.GroupMembers is { } members)
+            {
+                for (var index = 0; index < members.Length; index++)
+                    if (matched.Contains(members[index])) ordinals[members[index]] = (0, index + 1);
+            }
+            else ordinals[entry.Actions[0]] = (ordinal, 0);
+            entries.Add(entry with { Ordinal = ordinal });
+            orderedActions.AddRange(entry.Actions);
+        }
+
+        foreach (var item in OrderItems(visible, priceOrder))
+        {
+            token.ThrowIfCancellationRequested();
+            if (item.PriceKey is { } key && priceGroups.TryGetValue(key, out var members))
             {
                 if (!emitted.Add(key)) continue;
-                var members = allGroups[key];
-                for (var index = 0; index < members.Length; index++)
-                    if (visibleActions.Contains(members[index].Action)) ordinals[members[index].Action] = (0, index + 1);
-                entries.Add(new(visibleGroups[key], key, displayOrdinal++, members.Any(member => member.Strict),
-                    Math.Clamp(members.Max(member => member.Delay) ?? 1, 0, 86_400)));
-                continue;
+                var tags = Prioritize(members.SelectMany(member => member.Tags).DistinctBy(tag => tag.Id, StringComparer.Ordinal)).ToArray();
+                if (!PassesTagFilter(tags)) continue;
+                var allMembers = members.Select(member => member.Action).ToArray();
+                structural.Add(new(allMembers.Where(matched.Contains).ToArray(), key, 0, members.Any(member => member.Strict),
+                    Math.Clamp(members.Max(member => member.Delay) ?? 1, 0, 86_400),
+                    GroupMembers: allMembers, Tags: tags));
             }
-            var ordinal = groupPrices ? displayOrdinal++ : item.Ordinal;
-            ordinals[item.Action] = (ordinal, 0);
-            entries.Add(new([item.Action], null, ordinal, false, 0));
+            else if (PassesTagFilter(item.Tags)) structural.Add(new([item.Action], null, item.Ordinal, false, 0, Tags: item.Tags));
         }
-        return new(visible.Select(item => item.Action).ToArray(), entries.ToArray(), ordinals);
+
+        if (groupByTags && structural.Any(row => row.Tags is { Count: > 0 }))
+        {
+            var groups = structural.GroupBy(FirstTag);
+            foreach (var group in groups.OrderBy(group => group.Key is null).ThenBy(group => Rank(group.Key))
+                         .ThenBy(group => group.Key?.Name, nameComparer))
+            {
+                entries.Add(new([], null, 0, false, 0, new(group.Key, group.Count())));
+                foreach (var row in group) AddRow(row);
+            }
+        }
+        else
+        {
+            IEnumerable<SearchEntry> rows = priceOrder == TemplatePriceOrder.TagPriority
+                ? structural.OrderBy(row => Rank(FirstTag(row))) : structural;
+            foreach (var row in rows) AddRow(row);
+        }
+        return new(orderedActions.ToArray(), entries.ToArray(), ordinals);
     }
+
+    private static bool Matches(SearchItem item, string query, string category, CompareInfo culture) =>
+        (category == "all" || item.Category == category) &&
+        culture.IndexOf(item.Name, query, CompareOptions.IgnoreCase) >= 0;
+
+    private static IEnumerable<SearchItem> OrderItems(IEnumerable<SearchItem> source, TemplatePriceOrder order) => order switch
+    {
+        TemplatePriceOrder.Ascending => source.OrderBy(item => !item.Amount.HasValue).ThenBy(item => item.Amount),
+        TemplatePriceOrder.Descending => source.OrderBy(item => !item.Amount.HasValue).ThenByDescending(item => item.Amount),
+        _ => source
+    };
 
     private ActiveActionListEntryViewModel[] CreateEntries(SearchResult result, bool deferRendering = false)
     {
@@ -551,6 +718,12 @@ public sealed class ActionBrowserViewModel : ObservableObject
         var entries = new List<ActiveActionListEntryViewModel>();
         foreach (var entry in result.Entries)
         {
+            if (entry.TagGroup is { } tagGroup)
+            {
+                entries.Add(VisibleEntries.FirstOrDefault(prior => prior.TagGroup == tagGroup) ??
+                    ActiveActionListEntryViewModel.TagHeading(tagGroup));
+                continue;
+            }
             if (entry.GroupKey is not { } key)
             {
                 var action = entry.Actions[0];
@@ -559,19 +732,20 @@ public sealed class ActionBrowserViewModel : ObservableObject
                 entries.Add(single);
                 continue;
             }
-            var name = GroupName(key, entry.Actions.Length);
+            var members = entry.GroupMembers!;
+            var name = GroupName(key, members.Length);
             if (!_groupEntries.TryGetValue(key, out var cached) || cached.Group is not { } group ||
-                !group.Actions.SequenceEqual(entry.Actions))
+                !group.Actions.SequenceEqual(members))
             {
-                group = new ActivePriceGroupViewModel(key, entry.Actions, entry.Ordinal, name,
+                group = new ActivePriceGroupViewModel(key, members, entry.Actions, entry.Tags!, entry.Ordinal, name,
                     _expandedPriceGroups.TryGetValue(key, out var expanded) && expanded,
                     value => _expandedPriceGroups[key] = value, deferRendering)
                 { StrictSequence = entry.Strict, GroupDelaySeconds = entry.Delay };
                 _groupEntries[key] = cached = ActiveActionListEntryViewModel.PriceGroup(group);
             }
-            else group.Refresh(entry.Actions, entry.Ordinal, name, entry.Strict, entry.Delay);
+            else group.Refresh(members, entry.Actions, entry.Tags!, entry.Ordinal, name, entry.Strict, entry.Delay);
             if (!deferRendering)
-                foreach (var _ in Synchronize(group.RenderedActions, group.Actions)) { }
+                foreach (var _ in Synchronize(group.RenderedActions, group.VisibleActions)) { }
             else if (!VisibleEntries.Contains(cached))
                 group.RenderedActions.Clear();
             entries.Add(cached);

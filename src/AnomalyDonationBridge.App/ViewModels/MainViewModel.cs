@@ -33,7 +33,8 @@ public sealed partial class MainViewModel : ObservableObject
     private string _notice = string.Empty;
     private bool _isRefreshingEvents;
     private bool _restoringViewPreferences;
-    private bool _showTemplateDescriptions = true;
+    internal Task PendingBrowserViewWrite { get; private set; } = Task.CompletedTask;
+    private bool _showTemplateDescriptions;
     private readonly DispatcherTimer _queueTimer;
     private bool _isRefreshingQueueStatus;
     private int _fileScanTicks;
@@ -52,8 +53,8 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(BridgeRuntime runtime)
     {
         _runtime = runtime;
-        ActiveBrowser = new ActionBrowserViewModel(ActiveActions, groupEqualPrices: true);
-        UserPresetBrowser = new ActionBrowserViewModel(UserPresets);
+        ActiveBrowser = new ActionBrowserViewModel(ActiveActions, groupEqualPrices: true, supportsTags: true);
+        UserPresetBrowser = new ActionBrowserViewModel(UserPresets, supportsTags: true);
         PresetBrowser = new ActionBrowserViewModel(Presets);
         foreach (var browser in new[] { ActiveBrowser, UserPresetBrowser, PresetBrowser })
         {
@@ -66,6 +67,9 @@ public sealed partial class MainViewModel : ObservableObject
                 if (change.PropertyName == nameof(ActionBrowserViewModel.IsUpdating) &&
                     ReferenceEquals(browser, SelectedTemplateBrowser))
                     RaisePropertyChanged(nameof(IsTemplateBrowserUpdating));
+                if (change.PropertyName == nameof(ActionBrowserViewModel.HasTagFilters) &&
+                    ReferenceEquals(browser, SelectedTemplateBrowser))
+                    RaisePropertyChanged(nameof(HasSelectedTemplateTagFilters));
             };
         }
         ActiveBrowser.PreferencesChanged += SaveViewPreferences;
@@ -115,8 +119,9 @@ public sealed partial class MainViewModel : ObservableObject
         RemoveQueuedCommand = new AsyncRelayCommand(
             parameter => RunAsync(() => RemoveQueuedAsync((EventHistoryEntry)parameter!)),
             CanRemoveQueued);
-        SortActiveByPriceCommand = new AsyncRelayCommand(
-            parameter => SortActiveByPriceAsync(string.Equals(parameter as string, "descending", StringComparison.Ordinal)),
+        SortActiveByPriceCommand = new RelayCommand(
+            parameter => ActiveBrowser.PriceOrder = string.Equals(parameter as string, "descending", StringComparison.Ordinal)
+                ? TemplatePriceOrder.Descending : TemplatePriceOrder.Ascending,
             _ => ActiveActions.Count > 1);
         ExportActivePresetsCommand = new AsyncRelayCommand(ExportActivePresetsAsync, () => ActiveActions.Count > 0);
         UndoActivePriceMoveCommand = new AsyncRelayCommand(UndoActivePriceMoveAsync, () => ShowActivePriceMoveUndo && !_savingActivePriceMove);
@@ -189,6 +194,7 @@ public sealed partial class MainViewModel : ObservableObject
     public const int SettingsSectionIndex = 4;
     public const int VotingSectionIndex = 5;
     public const int ViewerChatSectionIndex = 6;
+    public const int SafeZoneSectionIndex = 7;
     public bool ShowTemplateSearch => SelectedSectionIndex is >= 0 and < 3;
     public bool ShowSectionStatus => SelectedSectionIndex is >= 0 and < SettingsSectionIndex;
     public bool ShowVotingPlayer => SelectedSectionIndex == VotingSectionIndex;
@@ -206,6 +212,7 @@ public sealed partial class MainViewModel : ObservableObject
             RaisePropertyChanged(nameof(ShowVotingPlayer));
             RaisePropertyChanged(nameof(TemplateSearchHint));
             RaisePropertyChanged(nameof(IsTemplateBrowserUpdating));
+            RaisePropertyChanged(nameof(HasSelectedTemplateTagFilters));
             NotifyActivePriceMoveChanged();
             ScheduleTemplateSearch(debounce: false);
         }
@@ -490,15 +497,22 @@ public sealed partial class MainViewModel : ObservableObject
         var history = await _runtime.InitializeAsync();
         _restoringViewPreferences = true;
         var preferences = _runtime.UiPreferences;
+        ApplyPriceSortRates(preferences.LastPriceSortRates);
         ShowTemplateDescriptions = preferences.ShowTemplateDescriptions;
+        ShowTemplateTags = preferences.ShowTemplateTags;
+        ShowTemplateTagPanel = preferences.ShowTemplateTagPanel;
         ActiveBrowser.SelectCategory(preferences.ActiveCategory, preferences.ActivePlayerSubcategory);
         ActiveBrowser.Columns = preferences.ActiveColumns;
         ActiveBrowser.AutomaticColumns = preferences.AutomaticActiveColumns;
         ActiveBrowser.CompactMode = preferences.CompactActiveActions;
+        ActiveBrowser.GroupByTags = preferences.GroupActiveByTag;
+        ActiveBrowser.PriceOrder = preferences.ActiveTemplateSortByTag ? TemplatePriceOrder.TagPriority : preferences.ActiveTemplatePriceOrder;
         UserPresetBrowser.SelectCategory(preferences.UserPresetCategory, preferences.UserPresetPlayerSubcategory);
         UserPresetBrowser.Columns = preferences.UserPresetColumns;
         UserPresetBrowser.AutomaticColumns = preferences.AutomaticUserPresetColumns;
         UserPresetBrowser.CompactMode = preferences.CompactUserPresets;
+        UserPresetBrowser.GroupByTags = preferences.GroupUserPresetsByTag;
+        UserPresetBrowser.PriceOrder = preferences.UserTemplateSortByTag ? TemplatePriceOrder.TagPriority : preferences.UserTemplatePriceOrder;
         PresetBrowser.SelectCategory(preferences.PresetCategory, preferences.PresetPlayerSubcategory);
         PresetBrowser.Columns = preferences.PresetColumns;
         PresetBrowser.AutomaticColumns = preferences.AutomaticPresetColumns;
@@ -606,7 +620,7 @@ public sealed partial class MainViewModel : ObservableObject
             await ShowPresetHotkeySettings(action.DisplayOrdinal);
     }
 
-    private async void SaveViewPreferences()
+    private void SaveViewPreferences()
     {
         if (_restoringViewPreferences) return;
         var namesByProfile = _runtime.UiPreferences.ActivePriceGroupNamesByProfile.ToDictionary(
@@ -621,31 +635,59 @@ public sealed partial class MainViewModel : ObservableObject
         var preferences = new UiPreferences
         {
             ShowTemplateDescriptions = ShowTemplateDescriptions,
+            ShowTemplateTags = ShowTemplateTags,
+            ShowTemplateTagPanel = ShowTemplateTagPanel,
             ActiveCategory = ActiveBrowser.SelectedCategory.Id,
             ActiveColumns = ActiveBrowser.Columns,
             AutomaticActiveColumns = ActiveBrowser.AutomaticColumns,
             CompactActiveActions = ActiveBrowser.CompactMode,
+            GroupActiveByTag = ActiveBrowser.GroupByTags,
+            ActiveTemplatePriceOrder = ActiveBrowser.PriceOrder == TemplatePriceOrder.TagPriority ? TemplatePriceOrder.AsListed : ActiveBrowser.PriceOrder,
+            ActiveTemplateSortByTag = ActiveBrowser.PriceOrder == TemplatePriceOrder.TagPriority,
             ActivePriceGroupNamesByProfile = namesByProfile,
             UserPresetCategory = UserPresetBrowser.SelectedCategory.Id,
             UserPresetColumns = UserPresetBrowser.Columns,
             AutomaticUserPresetColumns = UserPresetBrowser.AutomaticColumns,
             CompactUserPresets = UserPresetBrowser.CompactMode,
+            GroupUserPresetsByTag = UserPresetBrowser.GroupByTags,
+            UserTemplatePriceOrder = UserPresetBrowser.PriceOrder == TemplatePriceOrder.TagPriority ? TemplatePriceOrder.AsListed : UserPresetBrowser.PriceOrder,
+            UserTemplateSortByTag = UserPresetBrowser.PriceOrder == TemplatePriceOrder.TagPriority,
             PresetCategory = PresetBrowser.SelectedCategory.Id,
             PresetColumns = PresetBrowser.Columns,
             AutomaticPresetColumns = PresetBrowser.AutomaticColumns,
             CompactPresets = PresetBrowser.CompactMode
         };
-        // Merge only presentation fields: a queued browser save must not
-        // overwrite a newer color/background selection (or vice versa).
-        try { await _runtime.UpdateUiPreferencesAsync(current => preferences with
+        PendingBrowserViewWrite = WriteBrowserViewAsync(preferences);
+    }
+
+    private async Task WriteBrowserViewAsync(UiPreferences preferences)
+    {
+        // Merge only the browser fields; tags and other UI settings may have
+        // been written through the same gate while this save was queued.
+        try { await _runtime.UpdateUiPreferencesAsync(current => current with
         {
-            ThemeColor = current.ThemeColor,
-            InterfaceScalePercent = current.InterfaceScalePercent,
-            UseLightTheme = current.UseLightTheme,
-            UseTransparencyEffects = current.UseTransparencyEffects,
-            AutomaticPriceCurrencies = current.AutomaticPriceCurrencies,
-            ActiveExportAmountFirst = current.ActiveExportAmountFirst,
-            ActiveExportNumberRows = current.ActiveExportNumberRows
+            ShowTemplateDescriptions = preferences.ShowTemplateDescriptions,
+            ShowTemplateTags = preferences.ShowTemplateTags,
+            ShowTemplateTagPanel = preferences.ShowTemplateTagPanel,
+            ActiveCategory = preferences.ActiveCategory,
+            ActiveColumns = preferences.ActiveColumns,
+            AutomaticActiveColumns = preferences.AutomaticActiveColumns,
+            CompactActiveActions = preferences.CompactActiveActions,
+            GroupActiveByTag = preferences.GroupActiveByTag,
+            ActiveTemplatePriceOrder = preferences.ActiveTemplatePriceOrder,
+            ActiveTemplateSortByTag = preferences.ActiveTemplateSortByTag,
+            ActivePriceGroupNamesByProfile = preferences.ActivePriceGroupNamesByProfile,
+            UserPresetCategory = preferences.UserPresetCategory,
+            UserPresetColumns = preferences.UserPresetColumns,
+            AutomaticUserPresetColumns = preferences.AutomaticUserPresetColumns,
+            CompactUserPresets = preferences.CompactUserPresets,
+            GroupUserPresetsByTag = preferences.GroupUserPresetsByTag,
+            UserTemplatePriceOrder = preferences.UserTemplatePriceOrder,
+            UserTemplateSortByTag = preferences.UserTemplateSortByTag,
+            PresetCategory = preferences.PresetCategory,
+            PresetColumns = preferences.PresetColumns,
+            AutomaticPresetColumns = preferences.AutomaticPresetColumns,
+            CompactPresets = preferences.CompactPresets
         }); }
         catch (Exception exception) { Notice = "Не удалось запомнить вид списка: " + exception.Message; }
     }
@@ -748,6 +790,7 @@ public sealed partial class MainViewModel : ObservableObject
         SynchronizeActionCards(ActiveActions, _runtime.Settings.Actions, ActiveBrowser);
         SynchronizeActionCards(UserPresets, _runtime.Settings.UserPresets, UserPresetBrowser, isUserPreset: true);
         SynchronizeActionCards(Presets, _runtime.Presets, PresetBrowser, isPreset: true);
+        RefreshTemplateTags();
         foreach (var _ in CollectionSynchronization.Apply(Currencies, _runtime.Settings.ObservedCurrencies)) { }
         RaisePropertyChanged(nameof(Armed));
         RaisePropertyChanged(nameof(ProcessingStatus));
@@ -755,7 +798,7 @@ public sealed partial class MainViewModel : ObservableObject
         RaisePropertyChanged(nameof(ArmHint));
         RaiseThemeProperties();
         ExtensionStatus = _runtime.ExtensionStatus;
-        if (SortActiveByPriceCommand is AsyncRelayCommand sortCommand) sortCommand.RaiseCanExecuteChanged();
+        if (SortActiveByPriceCommand is RelayCommand sortCommand) sortCommand.RaiseCanExecuteChanged();
         if (ExportActivePresetsCommand is AsyncRelayCommand exportCommand) exportCommand.RaiseCanExecuteChanged();
         if (TestCommand is AsyncRelayCommand testCommand) testCommand.RaiseCanExecuteChanged();
         if (RunAsDonorCommand is AsyncRelayCommand donorCommand) donorCommand.RaiseCanExecuteChanged();
@@ -833,8 +876,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
         try
         {
-            await _runtime.AddActionInstanceAsync(preset.Model);
+            var profileId = _runtime.Settings.ActiveProfileId;
+            var tagSource = TagKeyFor(profileId, preset);
+            var instance = await _runtime.AddActionInstanceAsync(preset.Model);
             Notice = $"«{preset.DisplayName}» добавлено в активные как новый независимый вариант.";
+            await CopyTemplateTagsAsync(profileId, tagSource, TemplateTagCatalog.CardKey(profileId, false, instance.Id));
         }
         catch (Exception exception)
         {
@@ -902,8 +948,12 @@ public sealed partial class MainViewModel : ObservableObject
         if (name is null) return;
         try
         {
-            await _runtime.SaveAsUserPresetAsync(source.Model, name);
+            var profileId = _runtime.Settings.ActiveProfileId;
+            var tagSource = TagKeyFor(profileId, source);
+            var instance = await _runtime.SaveAsUserPresetAsync(source.Model, name);
             Notice = $"Пользовательский шаблон «{name.Trim()}» сохранён без цены.";
+            if (!source.IsBuiltInPreset)
+                await CopyTemplateTagsAsync(profileId, tagSource, TemplateTagCatalog.CardKey(profileId, true, instance.Id));
         }
         catch (Exception exception) { ShowError(exception.Message); }
     }
@@ -929,8 +979,11 @@ public sealed partial class MainViewModel : ObservableObject
             "Удалить")) return;
         try
         {
+            var profileId = TemplateTagProfileId;
+            var key = TagKeyFor(profileId, preset);
             await _runtime.DeleteUserPresetAsync(preset.Id);
             Notice = $"Пользовательский шаблон «{preset.DisplayName}» удалён.";
+            await ForgetTemplateTagsAsync(profileId, key);
         }
         catch (Exception exception) { ShowError(exception.Message); }
     }
@@ -943,8 +996,11 @@ public sealed partial class MainViewModel : ObservableObject
             "Удалить")) return;
         try
         {
+            var profileId = TemplateTagProfileId;
+            var key = TagKeyFor(profileId, action);
             await _runtime.DeleteActionInstanceAsync(action.Id);
             Notice = $"«{action.DisplayName}» удалено из активных. Шаблон остался доступен.";
+            await ForgetTemplateTagsAsync(profileId, key);
         }
         catch (Exception exception)
         {
@@ -1064,35 +1120,6 @@ public sealed partial class MainViewModel : ObservableObject
             // The draft remains visible when validation fails, but it cannot reach the pipe;
             // SaveSettings writes atomically and the dispatcher validates again before enqueue.
             RestoreActions(rollback);
-            ShowError(exception.Message);
-        }
-    }
-
-    private async Task SortActiveByPriceAsync(bool descending)
-    {
-        var previousOrder = _runtime.Settings.Actions;
-        var sorted = ActionPriceOrdering.SortByMinimumAssignedAmount(previousOrder, descending);
-        if (sorted.Select(action => action.Id).SequenceEqual(previousOrder.Select(action => action.Id), StringComparer.Ordinal))
-        {
-            Notice = descending
-                ? "Активные действия уже отсортированы по убыванию цены."
-                : "Активные действия уже отсортированы по возрастанию цены.";
-            return;
-        }
-
-        _runtime.Settings.Actions = sorted;
-        try
-        {
-            await _runtime.SaveSettingsAsync();
-            RefreshFromSettings();
-            Notice = descending
-                ? "Активные действия отсортированы по убыванию минимальной цены."
-                : "Активные действия отсортированы по возрастанию минимальной цены.";
-        }
-        catch (Exception exception)
-        {
-            _runtime.Settings.Actions = previousOrder;
-            RefreshFromSettings();
             ShowError(exception.Message);
         }
     }

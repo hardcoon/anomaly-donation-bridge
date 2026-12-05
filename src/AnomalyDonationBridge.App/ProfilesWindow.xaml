@@ -19,7 +19,7 @@
                        Foreground="{DynamicResource AccentBrush}" />
             <TextBlock Text="Наборы шаблонов для разных стилей игры" FontSize="21" FontWeight="SemiBold"
                        Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
-            <TextBlock Text="В профиль входят пользовательские шаблоны, активные варианты с назначенными суммами и голосования. Подключения, очередь, история и общие настройки остаются общими."
+            <TextBlock Text="В профиль входят пользовательские шаблоны, активные варианты с назначенными суммами, теги и голосования. Подключения, очередь, история и общие настройки остаются общими."
                        Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" />
         </StackPanel>
 

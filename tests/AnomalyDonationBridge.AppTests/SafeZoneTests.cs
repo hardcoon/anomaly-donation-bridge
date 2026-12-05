@@ -80,11 +80,24 @@ internal static class SafeZoneTests
         editor.AddLocationCommand.Execute(null);
         Check(editor.SelectedRule is { BlockAll: true, LevelName: "l05_bar" } && editor.Rules.Count == 2,
             "Adding a scanned location did not default to blocking all effects.");
-        editor.SelectedRule!.BlockSelected = true;
-        editor.SelectedRule.Groups.SelectMany(group => group.Effects).Single(effect => effect.HandlerId == "spawn_mutants").IsSelected = true;
+        var bar = editor.SelectedRule!;
+        var originalEscape = editor.Rules[0].ToSettings();
+        Check(!bar.SelectAllEffectsCommand.CanExecute(null) && !bar.ClearEffectSelectionCommand.CanExecute(null),
+            "Bulk selection is available in all-effects mode.");
+        bar.BlockSelected = true;
+        bar.Groups.SelectMany(group => group.Effects).Single(effect => effect.HandlerId == "spawn_mutants").IsSelected = true;
         var edited = editor.ToSettings();
         Check(edited.Rules.Single(rule => rule.LevelName == "l05_bar").HandlerIds.Single() == "spawn_mutants" &&
               settings.SafeZone.Rules.Count == 1, "Editing rules mutates live settings before Save.");
+        bar.SelectAllEffectsCommand.Execute(null);
+        Check(bar.BlockSelected && bar.SelectedCount == bar.TotalCount && !bar.SelectAllEffectsCommand.CanExecute(null) &&
+              bar.ToSettings().HandlerIds.ToHashSet().SetEquals(["change_money", "spawn_mutants"]),
+            "Select All did not mark and serialize each effect without changing block mode.");
+        bar.ClearEffectSelectionCommand.Execute(null);
+        Check(bar.BlockSelected && bar.SelectedCount == 0 && !bar.ClearEffectSelectionCommand.CanExecute(null) &&
+              bar.SelectAllEffectsCommand.CanExecute(null) && bar.ToSettings().HandlerIds.Count == 0 &&
+              editor.Rules[0].BlockAll == originalEscape.BlockAll && editor.Rules[0].ToSettings().HandlerIds.SequenceEqual(originalEscape.HandlerIds),
+            "Clear Selection kept marks, changed block mode or altered a different location.");
         editor.RemoveLocationCommand.Execute(null);
         Check(editor.Rules.Count == 1 && editor.AvailableLocations.Count == 1, "Removing a rule lost its catalog location.");
         var missing = new SafeZoneEditorViewModel(new SafeZoneSettings

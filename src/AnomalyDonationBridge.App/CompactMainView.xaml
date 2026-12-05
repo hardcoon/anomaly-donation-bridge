@@ -104,7 +104,7 @@
                 <Border Style="{StaticResource CompactActionSurfaceStyle}" Margin="0,0,0,6" Padding="9,8">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="34" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <Grid x:Name="OrdinalHandle" Grid.RowSpan="2" VerticalAlignment="Top" Background="Transparent" Margin="0,2,5,0"
                               local:ActivePriceDrag.IsSequenceHandle="{Binding IsSequenceStep}">
                             <TextBlock Text="{Binding VisualDisplayOrdinalLabel}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource MutedBrush}">
@@ -119,7 +119,8 @@
                                 <DataTrigger Binding="{Binding IsPreset}" Value="False"><Setter Property="Cursor" Value="SizeAll" /></DataTrigger>
                             </Style.Triggers></Style></TextBlock.Style>
                         </TextBlock>
-                        <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,3,8,0">
+                        <local:TemplateTagStrip Grid.Row="1" Grid.Column="1" Margin="0,5,0,0" />
+                        <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,3,8,0">
                             <DockPanel.Style><Style TargetType="DockPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding HasTriggers}" Value="True" /><Condition Binding="{Binding IsSequenceStep}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></DockPanel.Style>
                             <Button DockPanel.Dock="Right" Content="{Binding Triggers.Count, Converter={StaticResource ExtraPrices}}" Click="ExtraPrices_Click" Style="{StaticResource CompactExtraPriceStyle}" VerticalAlignment="Top" ToolTip="Остальные условия суммы и валюты" />
                             <ItemsControl ItemTemplate="{StaticResource CompactEditablePriceTemplate}">
@@ -127,7 +128,7 @@
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             </ItemsControl>
                         </DockPanel>
-                        <local:CardToolbarPanel Grid.Row="2" Grid.Column="1" Margin="0,7,0,0">
+                        <local:CardToolbarPanel Grid.Row="3" Grid.Column="1" Margin="0,7,0,0">
                             <Button local:ButtonVisual.Glyph="&#xE713;" Content="Настроить" Click="ConfigureAction_Click" Padding="6,4" MinHeight="30" AutomationProperties.Name="Настроить параметры шаблона" />
                             <Button local:ButtonVisual.Glyph="&#xE768;" Content="Тест" Padding="6,4" MinHeight="30" Style="{StaticResource AccentOutlineButtonStyle}"
                                     Command="{Binding DataContext.TestCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
@@ -164,6 +165,7 @@
                             </Grid>
                         </Button>
                         <DockPanel Grid.Column="1" Grid.Row="1" Margin="0,3,8,0">
+                            <local:TemplateTagStrip DockPanel.Dock="Right" IsCompact="True" Margin="4,0,0,0" AutomationProperties.Name="Теги группы" />
                             <Button DockPanel.Dock="Right" Content="{Binding SharedTriggers.Count, Converter={StaticResource ExtraPrices}}" Click="ExtraPrices_Click" Style="{StaticResource CompactExtraPriceStyle}" VerticalAlignment="Top" ToolTip="Остальные общие цены группы" />
                             <ItemsControl ItemTemplate="{StaticResource CompactSharedPriceTemplate}">
                                 <ItemsControl.ItemsSource><MultiBinding Converter="{StaticResource VisiblePrices}"><Binding Path="SharedTriggers" /><Binding Path="SharedTriggers.Count" /></MultiBinding></ItemsControl.ItemsSource>
@@ -190,7 +192,17 @@
         <DataTemplate DataType="{x:Type vm:ActionViewModel}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SmallActionRow}" /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:ActiveActionListEntryViewModel}">
             <ContentControl>
-                <ContentControl.Style><Style TargetType="ContentControl"><Setter Property="Content" Value="{Binding Action}" /><Setter Property="ContentTemplate" Value="{StaticResource SmallActionRow}" /><Style.Triggers><DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter Property="Content" Value="{Binding Group}" /><Setter Property="ContentTemplate" Value="{StaticResource SmallGroupRow}" /></DataTrigger></Style.Triggers></Style></ContentControl.Style>
+                <ContentControl.Style><Style TargetType="ContentControl">
+                    <Setter Property="Content" Value="{Binding Action}" /><Setter Property="ContentTemplate" Value="{StaticResource SmallActionRow}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsGroup}" Value="True">
+                            <Setter Property="Content" Value="{Binding Group}" /><Setter Property="ContentTemplate" Value="{StaticResource SmallGroupRow}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsTagGroup}" Value="True">
+                            <Setter Property="Content" Value="{Binding TagGroup}" /><Setter Property="ContentTemplate" Value="{StaticResource TemplateTagGroupHeaderTemplate}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style></ContentControl.Style>
             </ContentControl>
         </DataTemplate>
     </UserControl.Resources>
@@ -263,6 +275,24 @@
                     </ToggleButton>
                 </StackPanel>
                 <StackPanel Grid.Row="2" Margin="0,5,0,0">
+                    <ToggleButton x:Name="TagsNavigationTab" Tag="{x:Static vm:MainViewModel.TemplateTagsSectionIndex}"
+                                  Click="Section_Click" Style="{StaticResource CompactNavigationStyle}"
+                                  ToolTip="Теги" AutomationProperties.Name="Теги">
+                        <StackPanel Orientation="Horizontal">
+                            <local:VectorIcon Glyph="&#xE8EC;" Width="16" Height="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Теги" Margin="8,0,0,0"
+                                       Visibility="{Binding IsSidebarExpanded, ElementName=CompactRoot, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton x:Name="SafeZoneNavigationTab" Tag="{x:Static vm:MainViewModel.SafeZoneSectionIndex}"
+                                  Click="Section_Click" Style="{StaticResource CompactNavigationStyle}"
+                                  ToolTip="Безопасная зона" AutomationProperties.Name="Безопасная зона">
+                        <StackPanel Orientation="Horizontal">
+                            <local:VectorIcon Glyph="&#xEA18;" Width="16" Height="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Безопасная зона" Margin="8,0,0,0"
+                                       Visibility="{Binding IsSidebarExpanded, ElementName=CompactRoot, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                    </ToggleButton>
                     <ToggleButton x:Name="SettingsNavigationTab" Tag="{x:Static vm:MainViewModel.SettingsSectionIndex}"
                                   Click="Section_Click" Style="{StaticResource CompactNavigationStyle}"
                                   ToolTip="Настройки" AutomationProperties.Name="Настройки">
@@ -278,15 +308,25 @@
         <Grid Grid.Row="3" Grid.Column="1" Margin="8,6,8,8" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Border x:Name="CompactSearch" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Width="220" Height="32" VerticalAlignment="Top" HorizontalAlignment="Left" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
+            <Border x:Name="CompactSearch" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Height="32" Margin="0,0,8,0" VerticalAlignment="Top" HorizontalAlignment="Stretch" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Button x:Name="SmallSearchButton" Click="Search_Click" Style="{StaticResource GhostButtonStyle}" Padding="0" MinHeight="0" ToolTip="Поиск · Ctrl+F" AutomationProperties.Name="Перейти к поиску шаблонов"><local:VectorIcon Glyph="&#xE721;" Width="15" Height="15" /></Button>
                     <Grid Grid.Column="1"><TextBox x:Name="SmallSearchInput" Text="{Binding TemplateSearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchFieldInputStyle}" MaxLength="160" BorderThickness="0" Background="Transparent" Padding="2,3" MinWidth="0" MinHeight="0" VerticalContentAlignment="Center" AutomationProperties.Name="Поиск по названию шаблона" /><TextBlock Text="{Binding TemplateSearchHint}" IsHitTestVisible="False" Foreground="{DynamicResource MutedBrush}" Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding TemplateSearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
                     <Button x:Name="SmallClearSearchButton" Grid.Column="2" Content="×" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Click="ClearSearch_Click" IsEnabled="{Binding HasTemplateSearchText}" Style="{StaticResource GhostButtonStyle}" Padding="5,0" MinHeight="0" ToolTip="Очистить поиск · Esc" AutomationProperties.Name="Очистить поиск и сбросить фильтр" />
                 </Grid>
             </Border>
-            <Button Grid.Column="1" Content="⋯" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Click="ListMenu_Click" Style="{StaticResource CompactIconStyle}" VerticalAlignment="Top" Visibility="{Binding IsActiveSection, ElementName=CompactRoot, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Действия со списком" ToolTip="Экспорт и сортировка" />
-            <ListBox x:Name="CompactCategories" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0" SelectedItem="{Binding SelectedBrowser.SelectedCategory, ElementName=CompactRoot, Mode=TwoWay}"
+            <StackPanel x:Name="CompactTemplateTools" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Click="TemplateSort_Click" Style="{StaticResource GhostButtonStyle}" MinHeight="32" Padding="7,3" Margin="0,0,5,0"
+                        DataContext="{Binding SelectedBrowser, ElementName=CompactRoot}" AutomationProperties.Name="Сортировка"
+                        Visibility="{Binding SupportsTags, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TemplateSortLabelTemplate}" />
+                </Button>
+                <Button Content="⋯" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" Click="ListMenu_Click"
+                        Style="{StaticResource CompactIconStyle}" AutomationProperties.Name="Действия со списком" ToolTip="Вид карточек и экспорт" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+            <ListBox x:Name="CompactCategories" SelectedItem="{Binding SelectedBrowser.SelectedCategory, ElementName=CompactRoot, Mode=TwoWay}"
                      ItemsSource="{x:Static vm:ActionBrowserViewModel.Categories}" SelectionChanged="Categories_SelectionChanged"
                      Background="Transparent" BorderThickness="0" Padding="0" FontSize="12"
                      ItemContainerStyle="{DynamicResource CategoryTabStyle}"
@@ -295,6 +335,9 @@
                 <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
+                </Border>
+                <ContentPresenter Content="{Binding SelectedBrowser, ElementName=CompactRoot}" ContentTemplate="{StaticResource QuickTemplateTagPanelTemplate}" />
+            </StackPanel>
         </Grid>
         <Grid Grid.Row="4" Grid.Column="1" Margin="8,0,8,8" Visibility="{Binding ShowTemplateSearch, Converter={StaticResource BoolToVisibility}}">
             <ItemsControl x:Name="SmallActionsList" ItemsSource="{Binding VisibleItems, ElementName=CompactRoot}" Margin="0,0,4,0" AlternationCount="2"
@@ -303,7 +346,8 @@
                           VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0">
                 <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter">
                     <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" />
-                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <!-- Do not center a viewport-wide card in a recycled slot measured at the previous window width. -->
+                    <Setter Property="HorizontalAlignment" Value="Left" />
                 </Style></ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.Template><ControlTemplate TargetType="ItemsControl">
@@ -378,6 +422,24 @@
             <ContentControl.Style><Style TargetType="ContentControl">
                 <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers><DataTrigger Binding="{Binding SelectedSectionIndex}" Value="{x:Static vm:MainViewModel.SettingsSectionIndex}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger></Style.Triggers>
+            </Style></ContentControl.Style>
+        </ContentControl>
+        <ContentControl x:Name="SafeZoneHost" Grid.Row="3" Grid.RowSpan="2" Grid.Column="1"
+                        Margin="8,4,8,8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.Style><Style TargetType="ContentControl">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers><DataTrigger Binding="{Binding SelectedSectionIndex}" Value="{x:Static vm:MainViewModel.SafeZoneSectionIndex}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger></Style.Triggers>
+            </Style></ContentControl.Style>
+        </ContentControl>
+        <ContentControl x:Name="TagsHost" Grid.Row="3" Grid.RowSpan="2" Grid.Column="1"
+                        Margin="8,4,8,8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.Style><Style TargetType="ContentControl">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers><DataTrigger Binding="{Binding SelectedSectionIndex}" Value="{x:Static vm:MainViewModel.TemplateTagsSectionIndex}">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger></Style.Triggers>
             </Style></ContentControl.Style>

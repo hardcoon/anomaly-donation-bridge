@@ -34,6 +34,7 @@ internal static class Program
         if (args is ["--render-price-editor", var priceOutput]) return PdaUiChecks.RunPriceEditor(priceOutput);
         if (args is ["--render-bridge-update", var updateOutput]) return PdaUiChecks.Run(updateOutput, updatedUiOnly: true);
         if (args is ["--render-browser-view", var browserOutput]) return BrowserViewUiChecks.Run(browserOutput);
+        if (args is ["--render-template-tags", var tagOutput]) return TemplateTagsTests.RenderAndExercise(tagOutput);
         if (args is ["--test-active-price-drag", var dragOutput]) return ActivePriceDragUiChecks.Run(dragOutput);
         if (args is ["--profile-template-search", var searchOutput]) return TemplateSearchUiChecks.Run(searchOutput);
         if (args is ["--profile-card-updates", var cardsOutput]) return CardPresentationUiChecks.Run(cardsOutput);
@@ -79,6 +80,7 @@ internal static class Program
     private static async Task<int> RunTestsAsync()
     {
         var failures = new List<string>();
+        await RunAsync("template tag storage, filters, group ordering and exact export", TemplateTagsTests.RunAsync, failures);
         await RunAsync("YouTube chat connect/disconnect, restore, key removal and game isolation", YouTubeChatRuntimeTests.RunAsync, failures);
         await RunAsync("viewer chat shared feed, preferences, restore, cancellation and game isolation", ViewerChatRuntimeTests.RunAsync, failures);
         await RunAsync("YouTube, Twitch and VK share voting, identity, deduplication and pause rules", ViewerChatVotingRuntimeTests.RunAsync, failures);
@@ -1164,19 +1166,21 @@ internal static class Program
         runtime.Settings.Profiles.Add(profile);runtime.Settings.ActiveProfileId = profile.Id;
         await runtime.UpdateUiPreferencesAsync(current => current with { ThemeColor = "blue" });
         var provider = new FixedExchangeRateProvider(parsed);
+        var main = new MainViewModel(runtime) { ShowTemplateDescriptions = false };
         var configurable = new TriggerEditorViewModel(null, ["RUB"], provider,
             runtime.UiPreferences.AutomaticPriceCurrencies,
             currencies => runtime.UpdateUiPreferencesAsync(current => current with
             {
                 AutomaticPriceCurrencies = currencies.ToList()
-            })) { AmountText = "100" };
+            }), main.RememberPriceSortRatesAsync) { AmountText = "100" };
         Assert(await configurable.SetCalculationCurrenciesAsync(["rub", "EUR", "EUR", "invalid"]),
             "Currency selection was not saved.");
         await configurable.CalculateAllAsync();
         Assert(configurable.Build() is { ReplaceAllPrices: true, Rules.Count: 2 } subset &&
             subset.Rules.Select(rule => rule.Currency).SequenceEqual(["RUB", "EUR"]),
             "Price replacement included disabled currencies.");
-        var main = new MainViewModel(runtime) { ShowTemplateDescriptions = false };
+        await main.RememberPriceSortRatesAsync(new(parsed.EffectiveDate.AddDays(-1),
+            new Dictionary<string, decimal> { ["RUB"] = 1m, ["EUR"] = 1m }, parsed.SourceName));
         // Wait behind the browser's queued preference save, then change theme:
         // neither write is allowed to overwrite the newer currency selection.
         await runtime.UpdateUiPreferencesAsync(current => current with { ThemeColor = "green" });
@@ -1184,6 +1188,10 @@ internal static class Program
         Assert(reloaded.AutomaticPriceCurrencies!.SequenceEqual(["RUB", "EUR"]) &&
             reloaded.ThemeColor == "green" && !reloaded.ShowTemplateDescriptions && !File.Exists(paths.SettingsFile),
             "A browser/theme save lost the currency preference or changed donation settings.");
+        Assert(reloaded.LastPriceSortRates is { } sortRates && sortRates.EffectiveDate == parsed.EffectiveDate &&
+            sortRates.RublesPerUnit["EUR"] == parsed.RublesPerUnit["EUR"] && sortRates.RublesPerUnit["KZT"] == parsed.RublesPerUnit["KZT"] &&
+            !sortRates.RublesPerUnit.ContainsKey("RUB"),
+            "The last successful calculation did not preserve the currency rates for sorting, or an older quote replaced them.");
         var reopened = new TriggerEditorViewModel(null, ["RUB"], provider, reloaded.AutomaticPriceCurrencies);
         Assert(reopened.CalculationCurrencies.SequenceEqual(["RUB", "EUR"]),
             "A reopened editor forgot the client's currency selection.");
@@ -1387,7 +1395,8 @@ internal static class Program
             .SingleOrDefault(element => element.Attribute(mainX + "Key")?.Value == "CatalogListBoxStyle");
         var catalogItemStyle = mainWindow.Descendants(presentation + "Style")
             .SingleOrDefault(element => element.Attribute(mainX + "Key")?.Value == "CatalogListBoxItemStyle");
-        var categoryTabStyle = mainWindow.Descendants(presentation + "Style")
+        var applicationResources = XDocument.Load(Path.Combine(projectRoot, "src", "AnomalyDonationBridge.App", "App.xaml"));
+        var categoryTabStyle = applicationResources.Descendants(presentation + "Style")
             .SingleOrDefault(element => element.Attribute(mainX + "Key")?.Value == "CategoryTabStyle");
         Assert(catalogListStyle is not null && catalogItemStyle is not null &&
             catalogListStyle.Descendants(presentation + "Setter").Any(element =>
@@ -1398,12 +1407,18 @@ internal static class Program
                 element.Attribute("Value")?.Value.Contains("TextBrush", StringComparison.Ordinal) == true) &&
             catalogItemStyle.Descendants(presentation + "ControlTemplate").Any(),
             "The dynamic catalog list can fall back to unreadable system light colors in the dark theme.");
-        var categoryFocusTrigger = categoryTabStyle?.Descendants(presentation + "Trigger")
-            .SingleOrDefault(element => element.Attribute("Property")?.Value == "IsKeyboardFocusWithin");
-        Assert(categoryFocusTrigger?.Descendants(presentation + "Setter").Any(element =>
-                element.Attribute("TargetName")?.Value == "TabSurface" &&
-                element.Attribute("Property")?.Value == "BorderBrush" &&
-                element.Attribute("Value")?.Value.Contains("AccentBrush", StringComparison.Ordinal) == true) == true,
+        var categoryFocusStyle = applicationResources.Descendants(presentation + "Style")
+            .SingleOrDefault(element => element.Attribute(mainX + "Key")?.Value == "CategoryKeyboardFocusStyle");
+        var categorySelectionTrigger = categoryTabStyle?.Descendants(presentation + "Trigger")
+            .SingleOrDefault(element => element.Attribute("Property")?.Value == "IsSelected");
+        Assert(categoryTabStyle?.Elements(presentation + "Setter").Any(element =>
+                element.Attribute("Property")?.Value == "FocusVisualStyle" &&
+                element.Attribute("Value")?.Value.Contains("CategoryKeyboardFocusStyle", StringComparison.Ordinal) == true) == true &&
+            categoryFocusStyle?.Descendants(presentation + "Border").Any(element =>
+                element.Attribute("BorderBrush")?.Value.Contains("AccentBrush", StringComparison.Ordinal) == true) == true &&
+            categorySelectionTrigger?.Descendants(presentation + "Setter").Any(element =>
+                element.Attribute("TargetName")?.Value == "CategoryMarker" &&
+                element.Attribute("Property")?.Value == "Visibility" && element.Attribute("Value")?.Value == "Visible") == true,
             "Keyboard focus replaces the gold category selection with an unrelated color.");
 
         var actionEditorWindow = XDocument.Load(Path.Combine(
@@ -1427,12 +1442,12 @@ internal static class Program
             .Single(element => element.Attribute(mainX + "Name")?.Value == "SettingsTabs");
         Assert(settingsTabsRoot.Attribute("TabStripPlacement")?.Value == "Left", "Settings sections must use left-side navigation.");
         var settingsTabs = settingsTabsRoot.Elements(presentation + "TabItem").ToList();
-        var safeZoneTab = settingsTabs.Single(element => element.Attribute("Header")?.Value == "Безопасная зона");
-        Assert(safeZoneTab.Attribute("VerticalContentAlignment")?.Value == "Stretch" &&
-            !safeZoneTab.Descendants(presentation + "ListBox").Any() &&
-            safeZoneTab.Descendants(presentation + "ItemsControl").Any(element => element.Attribute(mainX + "Name")?.Value == "SafeZoneRules") &&
-            safeZoneTab.Descendants(presentation + "ScrollViewer").Count() == 1 &&
-            safeZoneTab.Descendants(presentation + "ScrollViewer").Single().Attribute("VerticalContentAlignment")?.Value == "Top",
+        var safeZoneView = XDocument.Load(Path.Combine(projectRoot, "src", "AnomalyDonationBridge.App", "SafeZoneView.xaml"));
+        Assert(safeZoneView.Root?.Name == presentation + "UserControl" &&
+            !safeZoneView.Descendants(presentation + "ListBox").Any() &&
+            safeZoneView.Descendants(presentation + "ItemsControl").Any(element => element.Attribute(mainX + "Name")?.Value == "SafeZoneRules") &&
+            safeZoneView.Descendants(presentation + "ScrollViewer").Count() == 1 &&
+            safeZoneView.Descendants(presentation + "ScrollViewer").Single().Attribute("VerticalContentAlignment")?.Value == "Top",
             "Safe-zone compact rules lost top alignment or reintroduced the native white empty list / nested scrolling.");
         var settingsTabHeaders = settingsTabs.Select(element => element.Attribute("Header")?.Value).ToList();
         var settingsAttributeValues = settingsWindow.Root!.DescendantsAndSelf().Attributes()
@@ -1477,7 +1492,7 @@ internal static class Program
         var integrationTabs = integrationTabItems
             .Select(element => element.Attribute("Header")?.Value)
             .ToList();
-        Assert(settingsTabHeaders.SequenceEqual(new[] { "Игра и редактор", "Интеграция", "Исключения", "Очередь", "Общие настройки", "Горячие клавиши", "Безопасная зона", "О программе" }) &&
+        Assert(settingsTabHeaders.SequenceEqual(new[] { "Игра и редактор", "Интеграция", "Исключения", "Очередь", "Общие настройки", "Горячие клавиши", "О программе" }) &&
             integrationTabs.SequenceEqual(new[] { "DonationAlerts", "DonateX", "YouTube API" }) &&
             integrationTab.Attribute("VerticalContentAlignment")?.Value == "Stretch" &&
             integrationTabControl.Attribute("VerticalContentAlignment")?.Value == "Stretch" &&
@@ -1567,14 +1582,20 @@ internal static class Program
         var mainTabs = window.Descendants(presentation + "TabControl")
             .Single(element => element.Attribute(mainX + "Name")?.Value == "MainSections");
         var topLevelTabs = mainTabs.Elements(presentation + "TabItem").ToArray();
-        Assert(topLevelTabs.Length == 7 &&
+        Assert(topLevelTabs.Length == MainViewModel.TemplateTagsSectionIndex + 1 &&
             topLevelTabs[MainViewModel.SettingsSectionIndex].Descendants(presentation + "ContentControl")
                 .Any(element => element.Attribute(mainX + "Name")?.Value == "WideSettingsHost") &&
             topLevelTabs[MainViewModel.VotingSectionIndex].Descendants(presentation + "ContentControl")
                 .Any(element => element.Attribute(mainX + "Name")?.Value == "WideVotingHost") &&
             topLevelTabs[MainViewModel.ViewerChatSectionIndex].Descendants(presentation + "ContentControl")
-                .Any(element => element.Attribute(mainX + "Name")?.Value == "WideViewerChatHost"),
-            "Voting, Settings and Viewer Chat must be tabs of the main window.");
+                .Any(element => element.Attribute(mainX + "Name")?.Value == "WideViewerChatHost") &&
+            topLevelTabs[MainViewModel.SafeZoneSectionIndex].Descendants(presentation + "ContentControl")
+                .Any(element => element.Attribute(mainX + "Name")?.Value == "WideSafeZoneHost") &&
+            topLevelTabs[MainViewModel.SafeZoneSectionIndex].Attribute("DockPanel.Dock")?.Value == "Bottom" &&
+            topLevelTabs[MainViewModel.TemplateTagsSectionIndex].Descendants(presentation + "ContentControl")
+                .Any(element => element.Attribute(mainX + "Name")?.Value == "WideTagsHost") &&
+            topLevelTabs[MainViewModel.TemplateTagsSectionIndex].Attribute("DockPanel.Dock")?.Value == "Bottom",
+            "Voting, Settings, Viewer Chat, Safe Zone and Tags must be tabs of the main window.");
 
         var profilesWindow = XDocument.Load(Path.Combine(
             projectRoot,

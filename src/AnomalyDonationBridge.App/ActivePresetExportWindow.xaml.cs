@@ -6,33 +6,44 @@ using Microsoft.Win32;
 
 namespace AnomalyDonationBridge.App;
 
-internal sealed record ActivePresetExportOptions(bool AmountFirst, bool NumberRows);
+internal sealed record ActivePresetExportOptions(bool AmountFirst, bool NumberRows, bool ShowTagHeadings = true)
+{
+    internal IReadOnlyList<ActivePresetExportRow> SelectRows(IReadOnlyList<ActivePresetExportRow> rows) =>
+        ShowTagHeadings ? rows : rows.Where(row => row.TagHeading is null).ToArray();
+}
 internal sealed record ActivePresetExportSelection(string Path, ActivePresetExportOptions Options);
 
 public partial class ActivePresetExportWindow : FluentDialogWindow
 {
     private const int PreviewLineLimit = 8;
-    private readonly ActionDefinition[] _previewActions;
+    private readonly IReadOnlyList<ActivePresetExportRow> _rows;
 
     internal ActivePresetExportWindow(IReadOnlyList<ActionDefinition> actions, ActivePresetExportOptions options)
+        : this(actions.Select(action => new ActivePresetExportRow(action)).ToArray(), options) { }
+
+    internal ActivePresetExportWindow(IReadOnlyList<ActivePresetExportRow> rows, ActivePresetExportOptions options)
     {
-        _previewActions = actions.Take(PreviewLineLimit).ToArray();
+        _rows = rows;
         InitializeComponent();
-        if (actions.Count > PreviewLineLimit)
-            PreviewCount.Text = $"Первые {PreviewLineLimit} из {actions.Count} строк";
         var option = options.AmountFirst ? AmountFirstOption : NameFirstOption;
         NumberRowsOption.IsChecked = options.NumberRows;
+        ShowTagHeadingsOption.IsChecked = options.ShowTagHeadings;
         option.IsChecked = true;
         Loaded += (_, _) => option.Focus();
     }
 
     internal ActivePresetExportSelection? Selection { get; private set; }
-    private ActivePresetExportOptions Options => new(AmountFirstOption.IsChecked == true, NumberRowsOption.IsChecked == true);
+    internal ActivePresetExportOptions Options => new(AmountFirstOption.IsChecked == true, NumberRowsOption.IsChecked == true,
+        ShowTagHeadingsOption.IsChecked == true);
 
     private void Options_Changed(object sender, RoutedEventArgs e)
     {
         var options = Options;
-        PreviewText.Text = ActivePresetTextExporter.Build(_previewActions, options.AmountFirst, options.NumberRows).TrimEnd('\r', '\n');
+        var rows = options.SelectRows(_rows);
+        var previewRows = rows.Take(PreviewLineLimit).ToArray();
+        if (previewRows.Length > 0 && previewRows[^1].TagHeading is not null) previewRows = previewRows[..^1];
+        PreviewCount.Text = rows.Count > previewRows.Length ? $"Первые {previewRows.Length} из {rows.Count} строк" : string.Empty;
+        PreviewText.Text = ActivePresetTextExporter.BuildRows(previewRows, options.AmountFirst, options.NumberRows).TrimEnd('\r', '\n');
     }
 
     private void Export_Click(object sender, RoutedEventArgs e)

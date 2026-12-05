@@ -65,7 +65,8 @@ internal static class DialogUiChecks
                 var settingsRoot = (FrameworkElement)settings.Content;
                 var tabs = Find<TabControl>(settingsRoot).Single();
                 var sections = tabs.Items.OfType<TabItem>().ToArray();
-                Check(sections.Length == 8, "Settings navigation lost a section.");
+                Check(sections.Length == 7 && sections.All(section => !Equals(section.Header, "Безопасная зона")),
+                    "Settings navigation lost a section or still contains the separate Safe Zone page.");
                 var cardBackground = (SolidColorBrush)app.FindResource("CardBackgroundFillColorDefaultBrush");
                 var fallback = (SolidColorBrush)app.FindResource("BackgroundBrush");
                 Check(light ? fallback.Color.R > 235 : fallback.Color.R < 60,
@@ -135,7 +136,7 @@ internal static class DialogUiChecks
                 using (var stream = File.Create(Path.Combine(output, $"settings-save-retention-{(light ? "light" : "dark")}.png"))) cardEncoder.Save(stream);
                 settings.Dispose();
             }
-            Console.WriteLine("PASS Fluent dialogs, concentric export selector at 100–150%, eight settings sections in dark / light / dark, save retention and safe actions.");
+            Console.WriteLine("PASS Fluent dialogs, export tag option and selector at 100–150%, seven settings sections in dark / light / dark, save retention and safe actions.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -143,14 +144,26 @@ internal static class DialogUiChecks
 
     private static void CheckExportIndicator()
     {
-        var export = new ActivePresetExportWindow(
-            [new ActionDefinition { DisplayName = "Локальный шаблон", IsActive = true, Triggers = [new() { Amount = 15, Currency = "RUB" }] }],
-            new ActivePresetExportOptions(AmountFirst: false, NumberRows: true));
+        var rows = Enumerable.Range(1, 10).SelectMany(index => new ActivePresetExportRow[]
+        {
+            new(null, "Раздел " + index),
+            new(new ActionDefinition { DisplayName = "Локальный шаблон " + index, IsActive = true, Triggers = [new() { Amount = 15, Currency = "RUB" }] })
+        }).ToArray();
+        var export = new ActivePresetExportWindow(rows, new ActivePresetExportOptions(AmountFirst: false, NumberRows: true));
         try
         {
             var content = (FrameworkElement)export.Content;
             var nameFirst = (RadioButton)export.FindName("NameFirstOption");
             var amountFirst = (RadioButton)export.FindName("AmountFirstOption");
+            var numberRows = (CheckBox)export.FindName("NumberRowsOption");
+            var showTagHeadings = (CheckBox)export.FindName("ShowTagHeadingsOption");
+            var preview = (TextBox)export.FindName("PreviewText");
+            var count = (TextBlock)export.FindName("PreviewCount");
+            Check(showTagHeadings.IsChecked == true && count.Text == "Первые 8 из 20 строк" && preview.Text.StartsWith("[Раздел 1]", StringComparison.Ordinal),
+                "Tagged preview did not preserve the number of printed lines.");
+            showTagHeadings.IsChecked = false;
+            Check(count.Text == "Первые 8 из 10 строк" && preview.Text.StartsWith("№1 ", StringComparison.Ordinal) &&
+                preview.Text.Contains("№8 ") && !preview.Text.Contains('['), "Preview did not recalculate its limit without tag headings.");
             foreach (var scale in new[] { 1, 1.10, 1.25, 1.5 })
             {
                 content.LayoutTransform = new ScaleTransform(scale, scale);
@@ -160,6 +173,10 @@ internal static class DialogUiChecks
                     content.Measure(new Size(530 * scale, double.PositiveInfinity));
                     content.Arrange(new Rect(0, 0, 530 * scale, content.DesiredSize.Height));
                     content.UpdateLayout();
+                    var leftEnd = numberRows.TranslatePoint(new Point(numberRows.ActualWidth, numberRows.ActualHeight / 2), content);
+                    var rightStart = showTagHeadings.TranslatePoint(new Point(0, showTagHeadings.ActualHeight / 2), content);
+                    Check(leftEnd.X < rightStart.X && Math.Abs(leftEnd.Y - rightStart.Y) <= 1,
+                        $"Export checkboxes overlap or split rows at {scale:P0}.");
                     var unselected = ReferenceEquals(selected, nameFirst) ? amountFirst : nameFirst;
                     var ring = (System.Windows.Shapes.Path)selected.Template.FindName("Ring", selected);
                     var dot = (System.Windows.Shapes.Path)selected.Template.FindName("Dot", selected);

@@ -54,8 +54,12 @@
             <RadioButton x:Name="AmountFirstOption" GroupName="ExportOrder" Content="Сумма: название"
                          Style="{StaticResource ExportOrderStyle}" Margin="3,0,0,0" Checked="Options_Changed" />
         </UniformGrid>
-        <CheckBox x:Name="NumberRowsOption" Content="Нумеровать строки" Margin="0,10,0,0"
-                  HorizontalAlignment="Left" Checked="Options_Changed" Unchecked="Options_Changed" />
+        <UniformGrid Columns="2" Margin="0,10,0,0">
+            <CheckBox x:Name="NumberRowsOption" Content="Нумеровать строки"
+                      HorizontalAlignment="Left" Checked="Options_Changed" Unchecked="Options_Changed" />
+            <CheckBox x:Name="ShowTagHeadingsOption" Content="Отображать первый тег"
+                      HorizontalAlignment="Left" Checked="Options_Changed" Unchecked="Options_Changed" />
+        </UniformGrid>
         <DockPanel Margin="0,14,0,7" LastChildFill="False">
             <TextBlock x:Name="PreviewLabel" DockPanel.Dock="Left" Text="Предпросмотр TXT" />
             <TextBlock x:Name="PreviewCount" DockPanel.Dock="Right" FontSize="11"

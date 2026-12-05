@@ -105,10 +105,10 @@ public partial class CompactMainView : UserControl
         var browser = section switch { 1 => _model.UserPresetBrowser, 2 => _model.PresetBrowser, _ => _model.ActiveBrowser };
         SetValue(SelectedBrowserProperty, browser);
         SetValue(VisibleItemsProperty, section >= 3 ? Array.Empty<object>() :
-            section == 0 ? browser.VisibleEntries : browser.VisibleActions);
+            section <= 1 ? browser.VisibleEntries : browser.VisibleActions);
         SetValue(IsHistorySectionProperty, section == 3);
         SetValue(IsActiveSectionProperty, section == 0);
-        var tabs = new[] { ActiveTab, UserTab, TemplatesTab, HistoryTab, SettingsNavigationTab, VotingNavigationTab, ViewerChatNavigationTab };
+        var tabs = new[] { ActiveTab, UserTab, TemplatesTab, HistoryTab, SettingsNavigationTab, VotingNavigationTab, ViewerChatNavigationTab, SafeZoneNavigationTab, TagsNavigationTab };
         for (var index = 0; index < tabs.Length; index++) tabs[index].IsChecked = index == section;
         ActionScroll?.ScrollToTop();
     }
@@ -194,11 +194,37 @@ public partial class CompactMainView : UserControl
     {
         if (_model is null || sender is not Button button) return;
         var menu = new ContextMenu();
-        menu.Items.Add(CommandItem("Экспорт для стрима…", _model.ExportActivePresetsCommand));
-        menu.Items.Add(new Separator());
-        menu.Items.Add(CommandItem("По возрастанию цены", _model.SortActiveByPriceCommand, "ascending"));
-        menu.Items.Add(CommandItem("По убыванию цены", _model.SortActiveByPriceCommand, "descending"));
+        if (IsActiveSection)
+        {
+            menu.Items.Add(CommandItem("Экспорт для стрима…", _model.ExportActivePresetsCommand));
+            menu.Items.Add(new Separator());
+        }
+        var view = new MenuItem { Header = "Вид карточек" };
+        var description = new MenuItem { Header = "Описание", IsCheckable = true, StaysOpenOnClick = true };
+        description.SetBinding(MenuItem.IsCheckedProperty, new Binding(nameof(MainViewModel.ShowTemplateDescriptions))
+        { Source = _model, Mode = BindingMode.TwoWay });
+        view.Items.Add(description);
+        menu.Items.Add(view);
+        if (SelectedBrowser is { SupportsTags: true } browser)
+        {
+            var tagsView = new MenuItem { Header = "Вид тегов" };
+            tagsView.Click += (_, _) =>
+            {
+                CloseTransientViews();
+                OwnerWindow?.OpenTemplateTagView(button, browser);
+            };
+            menu.Items.Add(tagsView);
+        }
         ShowMenu(button, menu);
+    }
+
+    private void TemplateSort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ActionBrowserViewModel browser } button)
+        {
+            CloseTransientViews();
+            OwnerWindow?.OpenTemplateSort(button, browser);
+        }
     }
 
     private static IReadOnlyList<TriggerRuleViewModel> Prices(object? context) => context switch
@@ -245,6 +271,7 @@ public partial class CompactMainView : UserControl
         else
         {
             menu.Items.Add(CommandItem("Сумма", _model.AddTriggerCommand, action, "\uE710"));
+            if (OwnerWindow is { } owner) menu.Items.Add(owner.TemplateTagPickerMenuItem(menu, action));
             if (action.IsUserPreset) menu.Items.Add(CommandItem("В активные", _model.AddFromPresetCommand, action, "\uE8FD"));
             else menu.Items.Add(CommandItem("Горячая клавиша", _model.AddPresetHotkeyCommand, action, "\uE765"));
         }
