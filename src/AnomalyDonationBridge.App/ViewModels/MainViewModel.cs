@@ -431,7 +431,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
     public bool CanRefreshCatalog => GameConnected && _runtime.CanRefreshCatalog && !IsCatalogSynchronizing;
     public string ArmHint => !_runtime.ProcessingIntegrationConfigured
-        ? "Сначала подключите DonationAlerts, DonateX или откройте «Чат зрителей»"
+        ? "Сначала подключите сервис донатов или откройте «Чат зрителей»"
         : !_runtime.CanArmDonationProcessing
             ? $"Подключён аккаунт {_runtime.Settings.DonationAlertsAccountCode}, ожидался {_runtime.Settings.ExpectedAccountCode}"
             : "Включить или приостановить обычные эффекты донатов. Голосования работают независимо.";
@@ -444,7 +444,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (_runtime.Settings.Armed == value) return;
             if (value && !_runtime.ProcessingIntegrationConfigured)
             {
-                ShowError("Сначала подключите DonationAlerts, DonateX или откройте «Чат зрителей».");
+                ShowError("Сначала подключите сервис донатов или откройте «Чат зрителей».");
                 RaisePropertyChanged();
                 return;
             }

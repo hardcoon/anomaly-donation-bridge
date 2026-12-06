@@ -1,10 +1,10 @@
 # Anomaly Donation Bridge
 
-Донаты **DonationAlerts** и **DonateX** запускают настроенные эффекты в S.T.A.L.K.E.R. Anomaly. Встроенный **«Чат зрителей»** объединяет **YouTube, Twitch и VK Видео Live**; сообщения со всех трёх площадок могут участвовать в голосованиях.
+Донаты **DonationAlerts**, **DonateX**, **Donatty** и **ODA** запускают настроенные эффекты в S.T.A.L.K.E.R. Anomaly. Встроенный **«Чат зрителей»** объединяет **YouTube, Twitch и VK Видео Live**. Сообщения со всех трёх площадок могут участвовать в голосованиях.
 
-**[Скачать программу](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest)** · [Изменения 1.6.1](docs/RELEASE_1.6.1_RU.md)
+**[Скачать программу](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest)** · [Изменения 1.6.2](docs/RELEASE_1.6.2_RU.md)
 
-Windows x64 · Anomaly 1.5.3 · Программа **1.6.1** · Аддон **1.0.200** · 79 файловых шаблонов
+Windows x64 · Anomaly 1.5.3 · Программа **1.6.2** · Аддон **1.0.200** · 79 файловых шаблонов
 
 В меню **«Тема»** можно выбрать светлое или тёмное оформление, акцент и масштаб. Чекбокс **«Эффект прозрачности»** отключает Mica окон и матовое размытие контекстных меню.
 
@@ -70,7 +70,7 @@ Windows x64 · Anomaly 1.5.3 · Программа **1.6.1** · Аддон **1.0
 
 ### 5. Подключите сервис донатов
 
-В **Настройки → Интеграция** подключите **[DonationAlerts](docs/DONATIONALERTS_SETUP_RU.md)** или **[DonateX](docs/DONATEX_SETUP_RU.md)**. Их можно использовать одновременно.
+В **Настройки → Интеграция** подключите **[DonationAlerts](docs/DONATIONALERTS_SETUP_RU.md)**, **[DonateX](docs/DONATEX_SETUP_RU.md)**, **[Donatty](docs/DONATTY_ODA_SETUP_RU.md#donatty)** или **[ODA](docs/DONATTY_ODA_SETUP_RU.md#oda)**. Сервисы можно использовать одновременно.
 
 Для сообщений зрителей откройте **[«Чат зрителей»](docs/VIEWER_CHAT_RU.md)** в левой панели, раскройте **«Подключения»** и укажите эфир YouTube или канал Twitch / VK Видео Live. Публичные чаты читаются анонимно: аккаунт и свой API-ключ не нужны. Подключение через **[YouTube API](docs/YOUTUBE_CHAT_SETUP_RU.md)** в настройках осталось необязательным резервным способом.
 

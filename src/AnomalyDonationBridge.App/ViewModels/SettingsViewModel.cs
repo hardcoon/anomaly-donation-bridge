@@ -152,6 +152,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _showPdaEffectMessage = settings.ShowPdaEffectMessage;
         _limitDonationAlertsApiRequests = settings.LimitDonationAlertsApiRequests;
         _limitDonateXApiRequests = settings.LimitDonateXApiRequests;
+        _limitDonattyApiRequests = settings.LimitDonattyApiRequests;
         _minimizeToTrayOnClose = settings.MinimizeToTrayOnClose;
         _restartAfterCrash = settings.RestartAfterCrash;
         _hideUnavailableCatalogSections = settings.HideUnavailableCatalogSections;
@@ -461,6 +462,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _runtime.Settings.ShowPdaEffectMessage = ShowPdaEffectMessage;
         _runtime.Settings.LimitDonationAlertsApiRequests = LimitDonationAlertsApiRequests;
         _runtime.Settings.LimitDonateXApiRequests = LimitDonateXApiRequests;
+        _runtime.Settings.LimitDonattyApiRequests = LimitDonattyApiRequests;
         _runtime.Settings.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
         _runtime.Settings.RestartAfterCrash = RestartAfterCrash;
         _runtime.Settings.HideUnavailableCatalogSections = HideUnavailableCatalogSections;
@@ -589,6 +591,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _runtime.Settings.ShowPdaEffectMessage = ShowPdaEffectMessage;
         _runtime.Settings.LimitDonationAlertsApiRequests = LimitDonationAlertsApiRequests;
         _runtime.Settings.LimitDonateXApiRequests = LimitDonateXApiRequests;
+        _runtime.Settings.LimitDonattyApiRequests = LimitDonattyApiRequests;
         _runtime.Settings.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
         _runtime.Settings.RestartAfterCrash = RestartAfterCrash;
         _runtime.Settings.HideUnavailableCatalogSections = HideUnavailableCatalogSections;

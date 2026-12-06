@@ -39,6 +39,61 @@ internal static class PdaUiChecks
         catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
     }
 
+    public static int RunDonationSettings(string outputDirectory)
+    {
+        try
+        {
+            Directory.CreateDirectory(outputDirectory);
+            var application = new AnomalyDonationBridge.App.App(startRuntime: false);
+            application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            using var directory = new Program.TemporaryDirectory();
+            var runtime = new BridgeRuntime(new AppPaths(directory.Path));
+            try
+            {
+                using var settingsView = new SettingsView(new SettingsViewModel(runtime));
+                var root = (FrameworkElement)settingsView;
+                Layout(root, 940, 650);
+                var sections = Find<TabControl>(root).First();
+                sections.SelectedIndex = 1;
+                Layout(root, 940, 650);
+                var integrations = Find<TabControl>(root).Single(tab => !ReferenceEquals(tab, sections));
+                CheckExternalDonationSettings(root, integrations, outputDirectory);
+            }
+            finally { runtime.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+            Console.WriteLine("PASS Donatty and ODA WPF settings, secure inputs and layout (disconnected).");
+            return 0;
+        }
+        catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+    }
+
+    private static void CheckExternalDonationSettings(FrameworkElement root, TabControl integrations, string outputDirectory)
+    {
+        foreach (var (index, label, boxName) in new[] { (2, "Donatty", "DonattyTokenBox"), (3, "ODA", "OdaTokenBox") })
+        {
+            integrations.SelectedIndex = index;
+            foreach (var width in new[] { 620d, 940d })
+            {
+                Layout(root, width, 650);
+                CheckHorizontalBounds(root);
+                Check(Find<TextBlock>(root).Any(text => text.Text == $"Подключение {label}") &&
+                    Find<PasswordBox>(root).Any(box => box.Name == boxName && box.ActualWidth > 0) &&
+                    Find<Button>(root).Any(button => Equals(button.Content, "Подключить")),
+                    $"The {label} connection settings are incomplete at width {width}.");
+                if (label == "Donatty")
+                {
+                    var protection = Find<ToggleButton>(root).Single(button => button.Name == "DonattyApiProtectionSwitch");
+                    var vm = (SettingsViewModel)protection.DataContext;
+                    Check(protection.IsChecked == true && protection.ActualWidth > 0,
+                        "Donatty protection must render enabled by default.");
+                    protection.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+                    Check(!vm.LimitDonattyApiRequests, "The Donatty switch does not update the settings draft.");
+                    vm.LimitDonattyApiRequests = true;
+                }
+            }
+            Save(root, Path.Combine(outputDirectory, $"pda-{label.ToLowerInvariant()}-settings.png"));
+        }
+    }
+
     private static void CheckPriceEditor(string outputDirectory, string suffix = "")
     {
         var triggerWindow = new TriggerEditorWindow(new TriggerEditorViewModel(null, ["RUB", "USD", "EUR"]));
@@ -512,8 +567,8 @@ internal static class PdaUiChecks
             var integrationTabControl = Find<TabControl>(settingsRoot)
                 .Single(control => !ReferenceEquals(control, settingsTabControl));
             Check(integrationTabControl.Items.Cast<TabItem>().Select(tab => tab.Header as string)
-                    .SequenceEqual(["DonationAlerts", "DonateX", "YouTube API"]),
-                "The integration tabs are missing DonationAlerts or DonateX.");
+                    .SequenceEqual(["DonationAlerts", "DonateX", "Donatty", "ODA", "YouTube API"]),
+                "The integration tabs do not show every supported provider.");
             integrationTabControl.SelectedIndex = 1;
             Layout(settingsRoot, 940, 650);
             CheckHorizontalBounds(settingsRoot);
@@ -522,6 +577,7 @@ internal static class PdaUiChecks
                     Find<Button>(settingsRoot).Any(button => Equals(button.Content, "Подключить")),
                 "The DonateX connection settings are incomplete.");
             Save(settingsRoot, Path.Combine(outputDirectory, "pda-donatx-settings.png"));
+            CheckExternalDonationSettings(settingsRoot, integrationTabControl, outputDirectory);
             settingsTabControl.SelectedIndex = 2;
             Layout(settingsRoot, 940, 650);
             CheckHorizontalBounds(settingsRoot);

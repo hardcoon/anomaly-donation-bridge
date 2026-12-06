@@ -31,6 +31,7 @@ internal static class Program
         if (args.Length >= 2 && args[0] is "--crash-recovery-probe" or "--crash-loop-probe")
             return CrashRecoveryTests.RunProbe(args);
         if (args is ["--render-pda", var outputDirectory]) return PdaUiChecks.Run(outputDirectory);
+        if (args is ["--render-donation-settings", var donationsOutput]) return PdaUiChecks.RunDonationSettings(donationsOutput);
         if (args is ["--render-price-editor", var priceOutput]) return PdaUiChecks.RunPriceEditor(priceOutput);
         if (args is ["--render-bridge-update", var updateOutput]) return PdaUiChecks.Run(updateOutput, updatedUiOnly: true);
         if (args is ["--render-browser-view", var browserOutput]) return BrowserViewUiChecks.Run(browserOutput);
@@ -88,6 +89,7 @@ internal static class Program
         await RunAsync("retired integration stays disabled and history is preserved", RetiredIntegrationChecks.RunAsync, failures);
         await RunAsync("safe-zone settings, scanned locations, wire guard and skip/wait queue", SafeZoneTests.RunAsync, failures);
         await RunAsync("scenario editor order, hotkeys and persistence", SequenceEditorTests.RunAsync, failures);
+        await RunAsync("Donatty and ODA native payments, recovery and credential isolation", ExternalDonationTests.RunAsync, failures);
         await RunAsync("selected active random editor, migration and persistence", SelectedRandomTests.RunAsync, failures);
         await RunAsync("file preset discovery and installation", FilePresetTests.RunAsync, failures);
         await RunAsync("history-sourced repeat and battle recruitment", DonationHistoryTests.RunAsync, failures);
@@ -1493,7 +1495,7 @@ internal static class Program
             .Select(element => element.Attribute("Header")?.Value)
             .ToList();
         Assert(settingsTabHeaders.SequenceEqual(new[] { "Игра и редактор", "Интеграция", "Исключения", "Очередь", "Общие настройки", "Горячие клавиши", "О программе" }) &&
-            integrationTabs.SequenceEqual(new[] { "DonationAlerts", "DonateX", "YouTube API" }) &&
+            integrationTabs.SequenceEqual(new[] { "DonationAlerts", "DonateX", "Donatty", "ODA", "YouTube API" }) &&
             integrationTab.Attribute("VerticalContentAlignment")?.Value == "Stretch" &&
             integrationTabControl.Attribute("VerticalContentAlignment")?.Value == "Stretch" &&
             integrationTabItems.All(element => element.Attribute("VerticalContentAlignment")?.Value == "Stretch") &&

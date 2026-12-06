@@ -16,7 +16,7 @@ public partial class SettingsView : UserControl, IDisposable
     private const string SupportCardNumber = "2200396126139183";
     private readonly GitHubReleaseUpdateChecker _updateChecker = new();
     private readonly SettingsViewModel _viewModel;
-    private readonly System.Windows.Threading.DispatcherTimer _youTubeRefresh = new()
+    private readonly System.Windows.Threading.DispatcherTimer _integrationRefresh = new()
     { Interval = TimeSpan.FromMilliseconds(500) };
     private static readonly DependencyPropertyKey IsCompactNavigationPropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(IsCompactNavigation), typeof(bool), typeof(SettingsView), new PropertyMetadata(false));
@@ -34,15 +34,20 @@ public partial class SettingsView : UserControl, IDisposable
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
-        _youTubeRefresh.Tick += (_, _) => { if (YouTubeChatTab.IsSelected) _viewModel.RefreshYouTubeChat(); };
+        _integrationRefresh.Tick += (_, _) =>
+        {
+            if (YouTubeChatTab.IsSelected) _viewModel.RefreshYouTubeChat();
+            if (DonattyTab.IsSelected || OdaTab.IsSelected) _viewModel.RefreshExternalDonationState();
+        };
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible && !_disposed)
             {
                 _viewModel.RefreshYouTubeChat();
-                _youTubeRefresh.Start();
+                _viewModel.RefreshExternalDonationState();
+                _integrationRefresh.Start();
             }
-            else _youTubeRefresh.Stop();
+            else _integrationRefresh.Stop();
         };
         Loaded += async (_, _) =>
         {
@@ -65,9 +70,11 @@ public partial class SettingsView : UserControl, IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _youTubeRefresh.Stop();
+        _integrationRefresh.Stop();
         ClientSecretBox.Clear();
         DonateXTokenBox.Clear();
+        DonattyTokenBox.Clear();
+        OdaTokenBox.Clear();
         YouTubeKeyBox.Clear();
     }
 
@@ -258,6 +265,42 @@ public partial class SettingsView : UserControl, IDisposable
 
     private async void ConnectDonateX_Click(object sender, RoutedEventArgs e)
         => await RunAsync(() => _viewModel.ConnectDonateXAsync(DonateXTokenBox.Password));
+
+    private void OpenDonattyCabinet_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo(ExternalDonationProviders.DonattyCabinet) { UseShellExecute = true });
+
+    private void OpenDonattyDocumentation_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo(ExternalDonationProviders.DonattyDocumentation) { UseShellExecute = true });
+
+    private void OpenOdaCabinet_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo(ExternalDonationProviders.OdaCabinet) { UseShellExecute = true });
+
+    private void OpenOdaDocumentation_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo(ExternalDonationProviders.OdaDocumentation) { UseShellExecute = true });
+
+    private async void ConnectDonatty_Click(object sender, RoutedEventArgs e)
+        => await ConnectExternalDonationAsync(ExternalDonationProvider.Donatty, DonattyTokenBox);
+
+    private async void ConnectOda_Click(object sender, RoutedEventArgs e)
+        => await ConnectExternalDonationAsync(ExternalDonationProvider.Oda, OdaTokenBox);
+
+    private async Task ConnectExternalDonationAsync(ExternalDonationProvider provider, PasswordBox box)
+    {
+        if (await RunAsync(() => _viewModel.ConnectExternalDonationAsync(provider, box.Password))) box.Clear();
+    }
+
+    private async void DisconnectDonatty_Click(object sender, RoutedEventArgs e)
+        => await DisconnectExternalDonationAsync(ExternalDonationProvider.Donatty, DonattyTokenBox);
+
+    private async void DisconnectOda_Click(object sender, RoutedEventArgs e)
+        => await DisconnectExternalDonationAsync(ExternalDonationProvider.Oda, OdaTokenBox);
+
+    private async Task DisconnectExternalDonationAsync(ExternalDonationProvider provider, PasswordBox box)
+    {
+        if (!AppDialogs.Confirm(HostWindow, "Отключить " + provider.Label(),
+                "Отключить сервис и удалить сохранённый токен?", "Отключить")) return;
+        if (await RunAsync(() => _viewModel.DisconnectExternalDonationAsync(provider))) box.Clear();
+    }
 
     private void OpenYouTubeApi_Click(object sender, RoutedEventArgs e)
         => Process.Start(new ProcessStartInfo("https://console.cloud.google.com/apis/library/youtube.googleapis.com") { UseShellExecute = true });

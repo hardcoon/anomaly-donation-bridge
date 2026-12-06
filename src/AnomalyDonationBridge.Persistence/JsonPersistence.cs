@@ -371,6 +371,7 @@ public static partial class SensitiveDataSanitizer
         var result = NamedSecret().Replace(value, match => match.Groups[1].Value + "=[REDACTED]");
         result = BearerToken().Replace(result, "Bearer [REDACTED]");
         result = JwtLike().Replace(result, "[REDACTED_TOKEN]");
+        result = DonattyKey().Replace(result, "[REDACTED_TOKEN]");
         return result;
     }
 
@@ -382,4 +383,7 @@ public static partial class SensitiveDataSanitizer
 
     [GeneratedRegex("\\beyJ[A-Za-z0-9_-]{16,}(?:\\.[A-Za-z0-9_-]{8,}){1,2}\\b")]
     private static partial Regex JwtLike();
+
+    [GeneratedRegex("\\bdnt_(?:pat|pk)_[A-Za-z0-9_-]+")]
+    private static partial Regex DonattyKey();
 }

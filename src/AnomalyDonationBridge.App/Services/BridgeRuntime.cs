@@ -68,7 +68,9 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
     private volatile string? _votingDrawingCollectionId;
     private readonly SemaphoreSlim _votingDrawGate = new(1, 1);
 
-    public BridgeRuntime(AppPaths? paths = null)
+    public BridgeRuntime(AppPaths? paths = null) : this(paths, null) { }
+
+    internal BridgeRuntime(AppPaths? paths, HttpMessageHandler? externalDonationHandler)
     {
         _paths = paths ?? AppPaths.CreateDefault();
         _settingsStore = new JsonSettingsStore(_paths);
@@ -97,6 +99,11 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         _gameServer.AdditionalCommandPolicy = (command, capabilities) => SafeZoneConfig.Prepare(
             command, capabilities, Settings.SafeZone, _safeZoneConfigSynchronized);
         _httpClient = new HttpClient();
+        _externalDonationHttp = new HttpClient(externalDonationHandler ?? new HttpClientHandler { AllowAutoRedirect = false });
+        _donattyRateLimiter = new RollingApiRequestLimiter(() => Settings.LimitDonattyApiRequests,
+            ExternalDonationProviders.DonattyRequestsPerMinute, ExternalDonationProviders.DonattyRequestWindow,
+            ExternalDonationProviders.DonattyRequestSpacing);
+        _externalDonations = new ExternalDonationClient(_externalDonationHttp, _donattyRateLimiter.WaitAsync);
         _apiRateLimiter = new DonationAlertsApiRateLimiter(() => Settings.LimitDonationAlertsApiRequests);
         _donationRest = new DonationAlertsRestClient(_httpClient, _apiRateLimiter);
         _donateXRateLimiter = new DonateXApiRateLimiter(() => Settings.LimitDonateXApiRequests);
@@ -153,7 +160,8 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
     public bool DonateXAccountConfigured => Secrets.HasDonateXToken &&
         !string.IsNullOrWhiteSpace(Settings.DonateXUserId) &&
         !string.IsNullOrWhiteSpace(Settings.DonateXAccountName);
-    public bool DonationAccountConfigured => DonationAlertsAccountConfigured || DonateXAccountConfigured;
+    public bool DonationAccountConfigured => DonationAlertsAccountConfigured || DonateXAccountConfigured ||
+        DonattyAccountConfigured || OdaAccountConfigured;
     public bool YouTubeChatConfigured => (Settings.YouTubeChatAnonymous || Secrets.HasYouTubeApiKey) && Settings.YouTubeChatEnabled &&
         !string.IsNullOrWhiteSpace(Settings.YouTubeChatVideoUrl);
     public bool ViewerChatConfigured => YouTubeChatConfigured ||
@@ -161,13 +169,15 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         Settings.VkVideoLiveChatEnabled && !string.IsNullOrWhiteSpace(Settings.VkVideoLiveChatChannel);
     public bool ProcessingIntegrationConfigured => DonationAccountConfigured || ViewerChatConfigured;
     public bool CanArmDonationProcessing => CanArmIntegrations(
-        DonationAlertsAccountConfigured, AccountMatchesExpected, DonateXAccountConfigured, ViewerChatConfigured);
+        DonationAlertsAccountConfigured, AccountMatchesExpected, DonateXAccountConfigured, ViewerChatConfigured,
+        DonattyAccountConfigured || OdaAccountConfigured);
 
     internal static bool CanArmIntegrations(
         bool donationAlertsConfigured,
         bool donationAlertsAccountMatches,
-        bool donateXConfigured, bool youTubeConfigured = false) =>
-        youTubeConfigured || donateXConfigured || (donationAlertsConfigured && donationAlertsAccountMatches);
+        bool donateXConfigured, bool youTubeConfigured = false, bool additionalDonationConfigured = false) =>
+        youTubeConfigured || donateXConfigured || additionalDonationConfigured ||
+        (donationAlertsConfigured && donationAlertsAccountMatches);
 
     public event Action<GameConnectionSnapshot>? GameConnectionChanged;
     public event Action<DonationConnectionState>? DonationConnectionChanged;
@@ -307,6 +317,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         {
             SetDonateXConnection(new DonateXConnectionState(false, "DonateX не подключён"));
         }
+        StartExternalDonationWorkers();
 
         if (Settings.YouTubeChatEnabled) _youTubeStartup = ResumeYouTubeChatAsync();
         ResumeViewerChat();
@@ -416,7 +427,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
     {
         if (armed && !ProcessingIntegrationConfigured)
         {
-            throw new InvalidOperationException("Сначала подключите DonationAlerts, DonateX или откройте «Чат зрителей».");
+            throw new InvalidOperationException("Сначала подключите сервис донатов или откройте «Чат зрителей».");
         }
         if (armed && !CanArmDonationProcessing)
         {
@@ -1757,6 +1768,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _lifetime.Cancel();
+        await DisposeExternalDonationWorkersAsync().ConfigureAwait(false);
         await DisposeYouTubeChatAsync().ConfigureAwait(false);
         await DisposeViewerChatAsync().ConfigureAwait(false);
         if (_settingsLoaded)
@@ -1775,6 +1787,9 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             catch (OperationCanceledException) { }
         }
         _httpClient.Dispose();
+        _externalDonationHttp.Dispose();
+        _donattyRateLimiter.Dispose();
+        _externalDonationGate.Dispose();
         _apiRateLimiter.Dispose();
         _donateXRateLimiter.Dispose();
         _donationGate.Dispose();
@@ -2309,7 +2324,9 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
     private void UpdateCheckpoint(DonationEvent donation)
     {
         // Retain old history without advancing another provider's checkpoint.
-        if (donation.Id.StartsWith("donatepay:", StringComparison.Ordinal)) return;
+        if (donation.Id.StartsWith("donatepay:", StringComparison.Ordinal) ||
+            donation.Id.StartsWith("donatty:", StringComparison.Ordinal) ||
+            donation.Id.StartsWith("oda:", StringComparison.Ordinal)) return;
         if (donation.Id.StartsWith("donatex:", StringComparison.Ordinal))
         {
             if (Settings.LastDonateXDonationCreatedAt is null ||
@@ -2454,9 +2471,12 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         if (DonateXAccountConfigured ||
             !_donateXConnection.Message.Contains("не подключён", StringComparison.OrdinalIgnoreCase))
             messages.Add(_donateXConnection.Message);
+        if (DonattyAccountConfigured) messages.Add(_donattyConnection.Message);
+        if (OdaAccountConfigured) messages.Add(_odaConnection.Message);
         if (messages.Count == 0) messages.Add("Сервисы донатов не подключены");
         DonationConnectionChanged?.Invoke(new DonationConnectionState(
-            _donationAlertsConnection.Connected || _donateXConnection.Connected,
+            _donationAlertsConnection.Connected || _donateXConnection.Connected ||
+            _donattyConnection.Connected || _odaConnection.Connected,
             string.Join(" · ", messages)));
     }
 

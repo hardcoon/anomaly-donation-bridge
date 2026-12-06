@@ -32,6 +32,9 @@ public sealed class AppSettings
     public bool DonateXInitialDonationSnapshotCompleted { get; set; }
     public string LastDonateXDonationId { get; set; } = string.Empty;
     public DateTimeOffset? LastDonateXDonationCreatedAt { get; set; }
+    public bool LimitDonattyApiRequests { get; set; } = true;
+    public DonationFeedSettings DonattyFeed { get; set; } = new();
+    public DonationFeedSettings OdaFeed { get; set; } = new();
     public string YouTubeChatVideoUrl { get; set; } = string.Empty;
     public bool YouTubeChatEnabled { get; set; }
     public bool YouTubeChatAnonymous { get; set; }
@@ -54,6 +57,15 @@ public sealed class AppSettings
     public List<ActionDefinition> UserPresets { get; set; } = [];
     public string ActiveProfileId { get; set; } = string.Empty;
     public List<DonationProfile> Profiles { get; set; } = [];
+}
+
+public sealed record DonationFeedSettings
+{
+    public string AccountId { get; init; } = string.Empty;
+    public string AccountName { get; init; } = string.Empty;
+    public DateTimeOffset? EnabledFrom { get; init; }
+    public DateTimeOffset? ScannedThrough { get; init; }
+    public DateTimeOffset? OldestPendingAt { get; init; }
 }
 
 public sealed class ActivePresetHotkey
@@ -88,6 +100,8 @@ public sealed class SecretBundle
     public string RefreshToken { get; set; } = string.Empty;
     public string SocketConnectionToken { get; set; } = string.Empty;
     public string DonateXExternalToken { get; set; } = string.Empty;
+    public string DonattyToken { get; set; } = string.Empty;
+    public string OdaToken { get; set; } = string.Empty;
     public string YouTubeApiKey { get; set; } = string.Empty;
     public DateTimeOffset AccessTokenExpiresAt { get; set; }
 
@@ -170,6 +184,8 @@ public static class SettingsNormalizer
         settings.DonateXUserId ??= string.Empty;
         settings.DonateXAccountName ??= string.Empty;
         settings.LastDonateXDonationId ??= string.Empty;
+        settings.DonattyFeed ??= new();
+        settings.OdaFeed ??= new();
         settings.YouTubeChatVideoUrl ??= string.Empty;
         settings.TwitchChatChannel ??= string.Empty;
         settings.VkVideoLiveChatChannel ??= string.Empty;
@@ -291,6 +307,9 @@ public static class SettingsNormalizer
             DonateXInitialDonationSnapshotCompleted = settings.DonateXInitialDonationSnapshotCompleted,
             LastDonateXDonationId = settings.LastDonateXDonationId,
             LastDonateXDonationCreatedAt = settings.LastDonateXDonationCreatedAt,
+            LimitDonattyApiRequests = settings.LimitDonattyApiRequests,
+            DonattyFeed = settings.DonattyFeed,
+            OdaFeed = settings.OdaFeed,
             YouTubeChatVideoUrl = settings.YouTubeChatVideoUrl,
             YouTubeChatEnabled = settings.YouTubeChatEnabled,
             YouTubeChatAnonymous = settings.YouTubeChatAnonymous,

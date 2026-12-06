@@ -9,12 +9,15 @@ namespace AnomalyDonationBridge.App.Services;
 
 internal static class DonationHistory
 {
-    // DonationAlerts keeps its raw id. DonateX uses a provider prefix.
+    // DonationAlerts keeps its raw id. Other live providers use their own prefixes.
     // Tests, repeats, hotkeys and synthetic voting results use other prefixes.
     public static bool IsPaid(EventHistoryEntry entry) =>
         entry.Amount > 0 && entry.State != DispatchState.Duplicate &&
         !string.IsNullOrWhiteSpace(entry.DonationId) &&
-        (!entry.DonationId.Contains(':') || entry.DonationId.StartsWith("donatex:", StringComparison.Ordinal));
+        (!entry.DonationId.Contains(':') ||
+         entry.DonationId.StartsWith("donatex:", StringComparison.Ordinal) ||
+         entry.DonationId.StartsWith("donatty:", StringComparison.Ordinal) ||
+         entry.DonationId.StartsWith("oda:", StringComparison.Ordinal));
 
     public static async Task<EventHistoryEntry?> FindReplayTargetAsync(JsonLineHistoryStore history, DonationEvent trigger,
         int offset, CancellationToken token)

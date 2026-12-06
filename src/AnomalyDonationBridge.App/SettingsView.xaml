@@ -379,6 +379,89 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+                    <TabItem x:Name="DonattyTab" Header="Donatty" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="1,2,8,2">
+                                <Border Style="{StaticResource SettingsCardStyle}">
+                                    <StackPanel IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}">
+                                        <TextBlock Text="Подключение Donatty" Style="{StaticResource SectionTitleStyle}" />
+                                        <TextBlock Text="В кабинете откройте «Разработчикам» и выпустите секретный ключ с правами «Профиль» и «Донаты». Вставьте ключ dnt_pat_… ниже. Нужен ключ API, а не ссылка виджета OBS."
+                                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                        <WrapPanel Margin="0,0,0,12">
+                                            <Button Content="Открыть кабинет Donatty" Click="OpenDonattyCabinet_Click" Margin="0,0,8,4" />
+                                            <Button Content="Ключи и права" Click="OpenDonattyDocumentation_Click" Margin="0,0,0,4" />
+                                        </WrapPanel>
+                                        <TextBlock Text="СЕКРЕТНЫЙ КЛЮЧ" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="DonattyTokenBox" AutomationProperties.Name="Секретный ключ Donatty" />
+                                        <TextBlock Text="{Binding DonattyTokenHint}" Foreground="{DynamicResource SubtleBrush}" TextWrapping="Wrap" Margin="0,5,0,10" />
+                                        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="6" Padding="11,8">
+                                            <TextBlock Text="{Binding DonattyStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        </Border>
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Content="Подключить" Style="{StaticResource SuccessButtonStyle}" Click="ConnectDonatty_Click" Margin="0,0,8,4" />
+                                            <Button Content="Отключить и удалить ключ" Style="{StaticResource DangerButtonStyle}" Click="DisconnectDonatty_Click"
+                                                    IsEnabled="{Binding DonattyHasToken}" Margin="0,0,0,4" />
+                                        </WrapPanel>
+                                        <TextBlock Text="ADB проверяет историю каждые 5 секунд. Донаты, перенесённые из DonationAlerts, не запускают эффекты через Donatty."
+                                                   Foreground="{DynamicResource SubtleBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsCardStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,18,0">
+                                            <TextBlock Text="Защита Donatty API" Style="{StaticResource SectionTitleStyle}" />
+                                            <TextBlock Text="До 600 запросов в минуту. Ограничение действует при проверке ключа и чтении истории."
+                                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                            <TextBlock Text="Обычный интервал проверки истории не меняется. Если сервис сам ограничит запросы, ADB выдержит его паузу в любом режиме."
+                                                       Foreground="{DynamicResource FeedbackInfoTextBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0" />
+                                        </StackPanel>
+                                        <ui:ToggleSwitch x:Name="DonattyApiProtectionSwitch" Grid.Column="1"
+                                                         Style="{StaticResource FluentSwitchStyle}"
+                                                         IsChecked="{Binding LimitDonattyApiRequests, Mode=TwoWay}"
+                                                         VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Защита Donatty API"
+                                                         ToolTip="Ограничивать исходящие HTTP-запросы к Donatty API" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                    <TabItem x:Name="OdaTab" Header="ODA" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="1,2,8,2">
+                                <Border Style="{StaticResource SettingsCardStyle}">
+                                    <StackPanel IsEnabled="{Binding Busy, Converter={StaticResource InverseBooleanConverter}}">
+                                        <TextBlock Text="Подключение ODA" Style="{StaticResource SectionTitleStyle}" />
+                                        <TextBlock Text="В кабинете OpenDonationAssistant выберите «Интеграции → Игры → Добавить интеграцию → DonationListener» и скопируйте токен. Если срок токена закончится, скопируйте новый и подключитесь снова."
+                                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                        <WrapPanel Margin="0,0,0,12">
+                                            <Button Content="Открыть кабинет ODA" Click="OpenOdaCabinet_Click" Margin="0,0,8,4" />
+                                            <Button Content="Документация ODA" Click="OpenOdaDocumentation_Click" Margin="0,0,0,4" />
+                                        </WrapPanel>
+                                        <TextBlock Text="ТОКЕН DONATIONLISTENER" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                                        <PasswordBox x:Name="OdaTokenBox" AutomationProperties.Name="Токен DonationListener ODA" />
+                                        <TextBlock Text="{Binding OdaTokenHint}" Foreground="{DynamicResource SubtleBrush}" TextWrapping="Wrap" Margin="0,5,0,10" />
+                                        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="6" Padding="11,8">
+                                            <TextBlock Text="{Binding OdaStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        </Border>
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Content="Подключить" Style="{StaticResource SuccessButtonStyle}" Click="ConnectOda_Click" Margin="0,0,8,4" />
+                                            <Button Content="Отключить и удалить токен" Style="{StaticResource DangerButtonStyle}" Click="DisconnectOda_Click"
+                                                    IsEnabled="{Binding OdaHasToken}" Margin="0,0,0,4" />
+                                        </WrapPanel>
+                                        <TextBlock Text="ADB читает только платежи, проведённые через ODA. Импортированные донаты, подписки и другие события пропускаются."
+                                                   Foreground="{DynamicResource SubtleBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
                     <TabItem x:Name="YouTubeChatTab" Header="YouTube API" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="1,2,8,2">

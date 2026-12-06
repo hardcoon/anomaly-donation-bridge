@@ -123,6 +123,7 @@ internal static class Program
         True(string.IsNullOrEmpty(new AppSettings().ExpectedAccountCode), "public install is not locked to one streamer");
         True(new AppSettings().LimitDonationAlertsApiRequests, "DonationAlerts API limiter is enabled by default");
         True(new AppSettings().LimitDonateXApiRequests, "DonateX API limiter is enabled by default");
+        True(new AppSettings().LimitDonattyApiRequests, "Donatty API protection is enabled by default");
         Equal("Анонимный донатчик", new AppSettings().AnonymousDonorName,
             "legacy anonymous donor name remains the default");
         var catalog = DefaultActionCatalog.Create();
@@ -1523,6 +1524,7 @@ internal static class Program
                 UseLightTheme = true,
                 LimitDonationAlertsApiRequests = false,
                 LimitDonateXApiRequests = false,
+                LimitDonattyApiRequests = false,
                 DonateXUserId = "user-1",
                 DonateXAccountName = "streamer",
                 SaveBeforeDonationEffects = true,
@@ -1565,6 +1567,7 @@ internal static class Program
             True(loaded.UseLightTheme, "light theme setting persisted");
             True(!loaded.LimitDonationAlertsApiRequests, "API limiter setting persisted");
             True(!loaded.LimitDonateXApiRequests, "DonateX API limiter setting persisted");
+            True(!loaded.LimitDonattyApiRequests, "Donatty API protection setting persisted");
             Equal("streamer", loaded.DonateXAccountName, "DonateX account persisted");
             True(loaded.SaveBeforeDonationEffects, "save-before setting persisted");
             True(loaded.SaveAfterDonationEffects, "save-after setting persisted");

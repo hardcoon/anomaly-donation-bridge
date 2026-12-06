@@ -2,7 +2,7 @@
 
 [← Первый запуск](../README.md)
 
-Версия **1.6.1** включает аддон **1.0.200** и 79 шаблонов. Публичные сборки доступны в [GitHub Releases](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest).
+Версия **1.6.2** включает аддон **1.0.200** и 79 шаблонов. Публичные сборки доступны в [GitHub Releases](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest).
 
 ## Требования
 
@@ -17,7 +17,7 @@
 
 | Каталог | Содержимое |
 | --- | --- |
-| `src` | Приложение, ядро, хранение данных, интеграции DonationAlerts и DonateX, чаты YouTube / Twitch / VK Видео Live, обмен с игрой, процесс восстановления после сбоя. |
+| `src` | Приложение, ядро, хранение данных, интеграции DonationAlerts, DonateX, Donatty и ODA, чаты YouTube / Twitch / VK Видео Live, обмен с игрой, процесс восстановления после сбоя. |
 | `game-addon` | Аддон, манифест с контрольными суммами и необходимые ресурсы. |
 | `effects`, `optional-effects` | 79 файловых шаблонов, которые при сборке объединяются в одну папку эффектов. |
 | `tests` | Тесты C# и Lua, искусственные каталоги и данные для проверок. |
@@ -79,13 +79,13 @@ Lua-проверки выполняются с подставными игров
 
 ```powershell
 ./scripts/stage-minimal-release.ps1 `
-    -Version '1.6.1' `
+    -Version '1.6.2' `
     -ExpectedEffectCount 79 `
     -PublishedRoot './artifacts/portable-win-x64' `
-    -ReleaseNotesPath './docs/RELEASE_1.6.1_RU.md'
+    -ReleaseNotesPath './docs/RELEASE_1.6.2_RU.md'
 ```
 
-ZIP и `SHA256SUMS.txt` появятся в `artifacts/release-1.6.1`. Повторная подготовка архива заменяет эту локальную папку. Перед этим закройте запущенную из неё программу. Упаковщик проверяет занятые EXE/DLL до удаления файлов и останавливается, если комплект используется. В ZIP входит README.
+ZIP и `SHA256SUMS.txt` появятся в `artifacts/release-1.6.2`. Повторная подготовка архива заменяет эту локальную папку. Перед этим закройте запущенную из неё программу. Упаковщик проверяет занятые EXE/DLL до удаления файлов и останавливается, если комплект используется. В ZIP входит README.
 
 ## Лицензия
 
