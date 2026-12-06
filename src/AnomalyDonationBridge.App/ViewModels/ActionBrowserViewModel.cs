@@ -184,16 +184,18 @@ public sealed class ActionBrowserViewModel : ObservableObject
     internal bool DeferPresentation { get; set; }
     internal event Action? PresentationInvalidated;
     private readonly bool _groupEqualPrices;
+    private readonly bool _searchPrices;
     private readonly Dictionary<string, bool> _expandedPriceGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _priceGroupNames = new(StringComparer.Ordinal);
     public event Action? PreferencesChanged;
 
     public ActionBrowserViewModel(
         ObservableCollection<ActionViewModel> actions,
-        bool groupEqualPrices = false, bool supportsTags = false)
+        bool groupEqualPrices = false, bool supportsTags = false, bool searchPrices = false)
     {
         _actions = actions;
         _groupEqualPrices = groupEqualPrices;
+        _searchPrices = searchPrices;
         SupportsTags = supportsTags;
         _groupByTags = supportsTags;
         // Do not use the shared default view: Active and Presets have independent filters.
@@ -393,7 +395,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
     public IReadOnlyList<ActivePresetExportRow> BuildExportRows(string? currentQuery = null)
     {
         var view = Filter(Snapshot(), (currentQuery ?? SearchText).Trim(), SelectedCategory.Id,
-            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, _tagFilter, _knownTags, GroupByTags, PriceOrder,
+            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, _searchPrices, _tagFilter, _knownTags, GroupByTags, PriceOrder,
             CancellationToken.None);
         var result = new List<ActivePresetExportRow>();
         foreach (var entry in view.Entries)
@@ -497,7 +499,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
         _searchItems = Snapshot();
         _sourceDirty = false;
         var result = Filter(_searchItems, SearchText.Trim(), SelectedCategory.Id,
-            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, _tagFilter, _knownTags, GroupByTags, PriceOrder, CancellationToken.None);
+            CultureInfo.CurrentCulture.CompareInfo, _groupEqualPrices, _searchPrices, _tagFilter, _knownTags, GroupByTags, PriceOrder, CancellationToken.None);
         foreach (var _ in Synchronize(_visibleActions, result.Actions)) { }
         foreach (var _ in Synchronize(VisibleEntries, CreateEntries(result))) { }
         _presentationCurrent = true;
@@ -551,7 +553,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
         try
         {
             var result = await Task.Run(() => Filter(snapshot, query.Trim(), category, culture,
-                _groupEqualPrices, tagFilter, knownTags, groupByTags, priceOrder, cancellation.Token), cancellation.Token).ConfigureAwait(false);
+                _groupEqualPrices, _searchPrices, tagFilter, knownTags, groupByTags, priceOrder, cancellation.Token), cancellation.Token).ConfigureAwait(false);
             await dispatcher.InvokeAsync(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -597,7 +599,9 @@ public sealed class ActionBrowserViewModel : ObservableObject
     }
 
     private sealed record SearchItem(ActionViewModel Action, string Name, string Category,
-        string? PriceKey, decimal? Amount, bool Strict, int? Delay, int Ordinal, IReadOnlyList<TemplateTag> Tags);
+        string? PriceKey, decimal? Amount, bool Strict, int? Delay, int Ordinal, IReadOnlyList<TemplateTag> Tags,
+        IndexedPrice[] Prices);
+    private readonly record struct IndexedPrice(decimal Amount, string Currency);
     private sealed record SearchEntry(ActionViewModel[] Actions, string? GroupKey, int Ordinal, bool Strict, int Delay,
         TemplateTagGroup? TagGroup = null, ActionViewModel[]? GroupMembers = null, IReadOnlyList<TemplateTag>? Tags = null);
     private sealed record SearchResult(ActionViewModel[] Actions, SearchEntry[] Entries,
@@ -608,17 +612,19 @@ public sealed class ActionBrowserViewModel : ObservableObject
             ? CategoryFor(action.HandlerId) : action.Model.CategoryId,
         _groupEqualPrices ? PriceSignature(action) : null,
         DonationCurrencyPriceCalculator.SortAmountInRubles(action.Model.Triggers, _rublesPerUnit),
-        action.Model.StrictSequence, action.Model.GroupDelaySeconds, action.DisplayOrdinal, action.TemplateTags)).ToArray();
+        action.Model.StrictSequence, action.Model.GroupDelaySeconds, action.DisplayOrdinal, action.TemplateTags,
+        _searchPrices ? action.Model.Triggers.Select(rule => new IndexedPrice(rule.Amount, rule.Currency?.Trim() ?? string.Empty)).ToArray() : [])).ToArray();
 
     private static SearchResult Filter(SearchItem[] source, string query, string category, CompareInfo culture,
-        bool activeList, IReadOnlySet<string> tagFilter, IReadOnlyList<TemplateTag> knownTags,
+        bool activeList, bool searchPrices, IReadOnlySet<string> tagFilter, IReadOnlyList<TemplateTag> knownTags,
         bool groupByTags, TemplatePriceOrder priceOrder, CancellationToken token)
     {
+        var priceQuery = searchPrices ? TemplatePriceQuery.Parse(query) : null;
         var visible = new List<SearchItem>();
         foreach (var item in source)
         {
             token.ThrowIfCancellationRequested();
-            if (Matches(item, query, category, culture)) visible.Add(item);
+            if (Matches(item, query, category, priceQuery, culture)) visible.Add(item);
         }
         var ordinals = source.ToDictionary(item => item.Action,
             item => (Visual: activeList ? 0 : item.Ordinal, Sequence: 0));
@@ -694,9 +700,12 @@ public sealed class ActionBrowserViewModel : ObservableObject
         return new(orderedActions.ToArray(), entries.ToArray(), ordinals);
     }
 
-    private static bool Matches(SearchItem item, string query, string category, CompareInfo culture) =>
+    private static bool Matches(SearchItem item, string query, string category, TemplatePriceQuery? priceQuery, CompareInfo culture) =>
         (category == "all" || item.Category == category) &&
-        culture.IndexOf(item.Name, query, CompareOptions.IgnoreCase) >= 0;
+        (priceQuery is { } price
+            // Look up the stored condition, not the range of donations it accepts or a converted sort amount.
+            ? item.Prices.Any(rule => price.Matches(rule.Amount, rule.Currency))
+            : culture.IndexOf(item.Name, query, CompareOptions.IgnoreCase) >= 0);
 
     private static IEnumerable<SearchItem> OrderItems(IEnumerable<SearchItem> source, TemplatePriceOrder order) => order switch
     {

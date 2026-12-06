@@ -53,8 +53,8 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(BridgeRuntime runtime)
     {
         _runtime = runtime;
-        ActiveBrowser = new ActionBrowserViewModel(ActiveActions, groupEqualPrices: true, supportsTags: true);
-        UserPresetBrowser = new ActionBrowserViewModel(UserPresets, supportsTags: true);
+        ActiveBrowser = new ActionBrowserViewModel(ActiveActions, groupEqualPrices: true, supportsTags: true, searchPrices: true);
+        UserPresetBrowser = new ActionBrowserViewModel(UserPresets, supportsTags: true, searchPrices: true);
         PresetBrowser = new ActionBrowserViewModel(Presets);
         foreach (var browser in new[] { ActiveBrowser, UserPresetBrowser, PresetBrowser })
         {

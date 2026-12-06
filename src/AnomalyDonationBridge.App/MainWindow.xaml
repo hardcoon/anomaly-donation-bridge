@@ -656,23 +656,39 @@
         </DataTemplate>
 
         <Style x:Key="PriceChipButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="7,1" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+        <Style x:Key="PriceChipsOverflowButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+            <Setter Property="MinHeight" Value="21" />
+            <Setter Property="MinWidth" Value="66" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="Margin" Value="0,0,4,1" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Background" Value="{DynamicResource PanelAltBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+        </Style>
+        <Style x:Key="PriceChipsListStyle" TargetType="local:PriceChipsList">
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="ItemsPanel"><Setter.Value>
+                <ItemsPanelTemplate><local:PriceChipRowsPanel /></ItemsPanelTemplate>
+            </Setter.Value></Setter>
+        </Style>
         <DataTemplate x:Key="PriceConditionsTemplate">
-            <StackPanel Margin="0,4,0,0">
-                <ItemsControl ItemsSource="{Binding PriceItems}" ToolTip="Суммы доната: действие запускается при совпадении любого из условий." AutomationProperties.Name="Суммы доната">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <StackPanel Margin="0,3,0,0">
+                <local:PriceChipsList Conditions="{Binding PriceItems}" Style="{StaticResource PriceChipsListStyle}"
+                                     ToolTip="Суммы доната: действие запускается при совпадении любого из условий." AutomationProperties.Name="Суммы доната">
                     <ItemsControl.Resources>
                         <DataTemplate DataType="{x:Type vm:TriggerRuleViewModel}">
-                            <Border Background="{DynamicResource TriggerChipBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Margin="0,0,6,4">
+                            <Border Background="{DynamicResource TriggerChipBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlCornerRadius}" Margin="0,0,4,2">
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="{Binding Label}" Style="{StaticResource PriceChipButtonStyle}"
                                             ToolTip="Изменить только это условие" AutomationProperties.Name="{Binding Label, StringFormat=Изменить условие {0}}"
                                             Command="{Binding DataContext.EditTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                    <Button Content="×" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" MinWidth="26" MinHeight="32" Padding="4,4" Style="{StaticResource GhostButtonStyle}"
+                                    <Button Content="×" ContentTemplate="{StaticResource VectorSymbolContentTemplate}" MinWidth="23" MinHeight="24" Padding="3,0" Style="{StaticResource GhostButtonStyle}"
                                             Foreground="{DynamicResource MutedBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1,0,0,0"
                                             ToolTip="Удалить только это условие" AutomationProperties.Name="{Binding Label, StringFormat=Удалить условие {0}}"
                                             Command="{Binding DataContext.DeleteTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
@@ -680,12 +696,12 @@
                             </Border>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:ActionViewModel}">
-                            <Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Content="+ Сумма" MinHeight="34" Margin="0,0,6,4" Padding="10,5"
+                            <Button local:ButtonVisual.Glyph="&#xE710;" local:ButtonVisual.Label="Сумма" Content="+ Сумма" MinHeight="26" Margin="0,0,4,2" Padding="7,1"
                                     Style="{StaticResource AccentOutlineButtonStyle}" BorderBrush="{DynamicResource WarningBorderBrush}"
                                     Command="{Binding DataContext.AddTriggerCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                         </DataTemplate>
                     </ItemsControl.Resources>
-                </ItemsControl>
+                </local:PriceChipsList>
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="CompactCatalogOptionTemplate" DataType="{x:Type vm:CatalogOptionViewModel}">
