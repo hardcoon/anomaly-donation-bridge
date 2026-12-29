@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "hide_hud",
   "displayName": "Временно отключить HUD",
-  "description": "Штатной консольной командой скрывает HUD на выбранное время, затем возвращает прежнее состояние.",
+  "description": "Скрывает интерфейс игры на выбранное время, затем возвращает его прежний вид.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

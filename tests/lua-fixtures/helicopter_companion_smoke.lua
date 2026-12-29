@@ -264,7 +264,7 @@ o,b,h=client_for(r);advance(250);assert(math.abs(h.hp-0.37)<1e-6 and r.remaining
 reset();r,o,b,h=active({duration_seconds="10"});enemy=npc(101,2,v(250,0,0));advance(9750)
 assert(r.stage=="active" and h.enemy);sky_blocked=true;advance(250)
 assert(r.stage=="leaving" and not h.enemy and not h.m_use_mgun_on_attack and not h.m_use_rocket_on_attack)
-assert(#tips==1 and tips[1]=="Вертолёт закончил патрулирование" and h.speed==40 and h.destination and not h.died)
+assert(#tips==1 and tips[1]=="Вертолёт завершил патруль." and h.speed==40 and h.destination and not h.died)
 assert(h.destination.y==o.p.y+30,"Indoor actor prevented helicopter departure")
 snapshot=copy(saved);p=packet();b:save(p);descriptor.on_game_load();saved=copy(snapshot);r=data()["1"];b:load(p);advance(250)
 assert(#tips==1 and r.stage=="leaving");advance(20000);assert(not clients[r.id] and r.stage=="retired" and not h.died)

@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "handlerId": "hardcoon.adb.rename_nearest_npc",
   "displayName": "Переименовать ближайшего важного NPC",
-  "description": "Переименовывает ближайшего живого важного NPC на текущей локации в ник донатера и сообщает об этом в КПК. Учитывает NPC в офлайне; если важных NPC нет, выбирает ближайшего обычного NPC. Напарники всегда пропускаются. Имя сохраняется штатно вместе с NPC.",
-  "category": "npc_mutants",
+  "description": "Ближайший важный NPC на локации получит имя донатчика. Если важных NPC нет, игра выберет ближайшего обычного NPC. Напарников игра пропустит. Новое имя появится в КПК и останется в сохранении.",
+  "category": "npc",
   "cooldownSeconds": 3,
   "parameterDefinitions": [],
   "parameters": {},
@@ -208,7 +208,7 @@ local function send_rename_tip(actor, previous_name, new_name)
 	if actor == nil or type(manager) ~= "table" or
 		type(manager.send_tip) ~= "function" then return false end
 	local phrase = anomaly_donation_bridge_common.game_text_cp1251(
-		" стал известен как: ")
+		" сменил имя на ")
 	if phrase == nil then return false end
 	local text = "%c[255,100,255,100]" .. tostring(previous_name or "NPC") ..
 		"%c[default]" .. phrase .. "%c[255,238,153,26]" .. new_name ..

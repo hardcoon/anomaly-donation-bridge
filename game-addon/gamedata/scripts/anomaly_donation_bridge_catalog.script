@@ -220,7 +220,11 @@ local function classify_actor(ini, section, class_name)
 		-- An invalid/story profile asserts in native code and cannot be caught by
 		-- Lua pcall.  Only ordinary simulation ranks are candidates for direct
 		-- spawning; the sim_default prefix alone also covers scripted roles.
-		if reason == nil and not ordinary_simulation_profile(profile) then
+		-- Anomaly 1.5.3's ecolog_sim_squad_veteran includes this exact fifth
+		-- profile. Do not admit arbitrary *_5 sections or inherited story roles.
+		local ecolog_veteran = section == "sim_default_ecolog_5" and profile == section and
+			faction == "ecolog" and ini_value(ini, section, "spec_rank") == "veteran"
+		if reason == nil and not ecolog_veteran and not ordinary_simulation_profile(profile) then
 			reason = "scripted"
 		end
 		local lower = section:lower()
@@ -228,7 +232,7 @@ local function classify_actor(ini, section, class_name)
 		-- The section name is also authoritative: a scripted role can inherit a
 		-- generic rank profile, yet still run location-specific spawn callbacks.
 		if reason == nil and lower:find("sim_default_", 1, true) == 1 and
-			not ordinary_simulation_profile(section) then
+			not ecolog_veteran and not ordinary_simulation_profile(section) then
 			reason = "scripted"
 		end
 		if reason == nil and (lower:find("_dead", 1, true) or

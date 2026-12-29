@@ -4,12 +4,12 @@
   "handlerId":"hardcoon.adb.traitor",
   "displayName":"Предатель в отряде",
   "description":"В отряде скрывается предатель. Недостающие напарники получают ники из последних донатов в истории. После каждой гибели по таймеру в КПК приходит улика с выделенным условием. Попадания героя по участникам раунда и их гибель от этих попаданий или таймера не портят репутацию и отношения. Чтобы остановить убийства, предатель должен погибнуть, пока в отряде ещё есть невиновные.",
-  "category":"npc_mutants",
+  "category":"companions",
   "cooldownSeconds":0,
   "parameterDefinitions":[
     {"key":"interval_seconds","displayName":"Убийства каждые N секунд","kind":"Integer","minimum":1,"maximum":2147483647,"defaultValue":"60"},
     {"key":"minimum_members","displayName":"Минимум напарников для старта","kind":"Integer","minimum":3,"maximum":2147483647,"defaultValue":"5"},
-    {"key":"npc_sections","displayName":"Секции новых напарников (случайно из отмеченных)","kind":"MultiChoice","catalogKind":"Npc","minimumSelections":1,"defaultValue":""}
+    {"key":"npc_sections","displayName":"Кого взять в отряд (случайно из отмеченных)","kind":"MultiChoice","catalogKind":"Npc","minimumSelections":1,"defaultValue":""}
   ],
   "parameters":{"interval_seconds":"60","minimum_members":"5","npc_sections":""}
 }
@@ -431,8 +431,8 @@ local function recruit(round,actor,now)
 
     if round.history_exhausted then
         round.needed=0
-        local message=#forecast<round.minimum and "В истории не хватило подходящих ников для добора." or
-            "Из имён отряда не получилось составить однозначные улики."
+        local message=#forecast<round.minimum and "Не хватило имён для отряда." or
+            "По этим именам не определить предателя."
         if notice(actor,PINK..cp("Предатель в отряде")..DEFAULT..". "..cp(message),now) then
             finish(round,"insufficient_roster")
         end

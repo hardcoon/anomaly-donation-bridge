@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "handlerId": "spawn_mutant_companion",
   "displayName": "Напарник-мутант (legacy)",
-  "description": "Создаёт одного настоящего мутанта без симуляционного отряда. Мутант получает имя донатчика, следует за игроком, помогает в бою и переходит между локациями.",
-  "category": "npc_mutants",
+  "description": "Мутант получит имя донатчика, будет следовать за вами, помогать в бою и переходить с вами на другие локации.",
+  "category": "companions",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"mutant_sections","displayName":"Допустимые мутанты","kind":"MultiChoice","catalogKind":"Mutant","minimumSelections":1,"defaultValue":""},

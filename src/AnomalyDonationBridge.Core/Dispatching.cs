@@ -1297,6 +1297,26 @@ public sealed class DonationDispatcher
                 State = state,
                 RecordedAt = _utcNow()
             }, cancellationToken).ConfigureAwait(false);
+            var reasonText = result.Reason switch
+            {
+                "warfare_mode_required" => "Требуется сохранение с включённым режимом Warfare.",
+                "warfare_initializing" or "warfare_simulation_loading" or "warfare_storage_loading" => "Игра загружает симуляцию.",
+                "warfare_api_unavailable" => "В этой сборке игры нет нужных функций Warfare.",
+                "warfare_storage_unavailable" => "Хранилище игрового сохранения недоступно.",
+                "warfare_parameters_invalid" => "Проверьте параметры шаблона.",
+                "warfare_no_eligible_target" => "Нет подходящей группировки, точки или отряда.",
+                "warfare_operation_pending" => "Игра завершает предыдущую операцию с отрядами.",
+                "warfare_operation_started" => "Операция начата. Результат появится в КПК.",
+                "warfare_strategy_changed" => "Стратегия группировки изменена.",
+                "warfare_contract_started" => "Временный контракт вступил в силу.",
+                "warfare_assault_started" => "Начался штурм базы группировки игрока.",
+                "diplomacy_missing_factions" => "Недостаточно участников для контракта.",
+                "diplomacy_api_unavailable" => "Управление отношениями недоступно.",
+                "relations_shuffled" => "Отношения группировок перемешаны.",
+                "relations_queued" => "Новые отношения вступят в силу после окончания контрактов.",
+                "emission_pending" => "Ожидание последствий предыдущего выброса.",
+                _ => result.Reason
+            };
             var detail = suppressDeferredRetry && result.Status == GameResultStatus.Deferred
                 ? "Очередь очищена пользователем; отложенный эффект не будет повторён" +
                     (string.IsNullOrWhiteSpace(result.Reason) ? string.Empty : $": {result.Reason}")
@@ -1314,10 +1334,10 @@ public sealed class DonationDispatcher
                         : "Ожидание безопасной точки рядом с БТР."
                 : willRetry
                     ? "Временно не выполнено; эффект перенесён в конец очереди" +
-                        (string.IsNullOrWhiteSpace(result.Reason) ? string.Empty : $": {result.Reason}")
+                        (string.IsNullOrWhiteSpace(reasonText) ? string.Empty : $": {reasonText}")
                     : state == DispatchState.Skipped && result.Reason.StartsWith("safe_zone_blocked:", StringComparison.Ordinal)
                         ? "Безопасная зона: эффект пропущен на локации " + result.Reason["safe_zone_blocked:".Length..]
-                        : string.IsNullOrWhiteSpace(result.Reason) ? state.ToString() : result.Reason;
+                        : string.IsNullOrWhiteSpace(reasonText) ? state.ToString() : reasonText;
             var history = await AppendAsync(
                 pending.Donation,
                 pending.Match,

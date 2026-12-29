@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "actor_boost",
   "displayName": "Временно изменить параметры героя",
-  "description": "На указанное время увеличивает или уменьшает высоту прыжка, скорость бега и переносимый вес, затем возвращает прежние значения. Эффект хранится только в памяти текущего процесса игры: переживает F9 и переходы, но не возобновляется после выхода или вылета. Конфиги не меняются. Рост скорости ограничен безопасным пределом.",
+  "description": "Временно меняет высоту прыжка, скорость бега и вес, который можно нести. Затем прежние значения вернутся. Эффект продолжится после быстрой загрузки и смены локации, но закончится при выходе из игры. У скорости есть верхний предел.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
@@ -337,7 +337,7 @@ local function reset_execute(context)
 		if context.options.before then write_values(actor,context.options.before) end
 		return "uncertain","actor_boost_reset_apply_failed"
 	end
-	pda_tip(actor,"Параметры героя сброшены к базовым значениям.")
+	pda_tip(actor,"Параметры героя сброшены.")
 	return "executed","actor_boost_reset_defaults"
 end
 
@@ -413,8 +413,8 @@ local function boost_execute(context)
 		return "uncertain", "actor_boost_apply_failed"
 	end
 	local cap_notice = context.options.speed_capped and
-		" Скорость ограничена безопасным пределом." or ""
-	pda_tip(actor, "Параметры героя временно изменены на " ..
+		" Скорость ограничена." or ""
+	pda_tip(actor, "Параметры героя изменены на " ..
 		tostring(context.options.duration) .. " сек." .. cap_notice)
 	return "executed", "actor_boost_seconds_" .. tostring(context.options.duration) ..
 		"_jump_" .. tostring(context.options.jump) ..

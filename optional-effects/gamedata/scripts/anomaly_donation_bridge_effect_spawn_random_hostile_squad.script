@@ -2,8 +2,8 @@
 {
   "schemaVersion": 1,
   "handlerId": "spawn_random_hostile_squad",
-  "displayName": "Случайный сквад NPC (вызывает проблемы)",
-  "description": "Создаёт настоящий отряд выбранной группировки прямо возле персонажа.",
+  "displayName": "Случайный отряд NPC",
+  "description": "Рядом с героем появится случайный отряд выбранной группировки.",
   "category": "simulation",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

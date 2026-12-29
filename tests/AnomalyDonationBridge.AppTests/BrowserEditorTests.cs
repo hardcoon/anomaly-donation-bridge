@@ -13,7 +13,7 @@ internal static class BrowserEditorTests
     {
         var actions = new ObservableCollection<ActionViewModel>(DefaultActionCatalog.CreatePresets().Select(action => new ActionViewModel(action, true)));
         var browser = new ActionBrowserViewModel(actions);
-        var categoryCounts = new[] { ("all", 41), ("npc_mutants", 8), ("simulation", 4), ("player_state", 12), ("metamorphosis", 0), ("inventory", 8), ("world", 9) };
+        var categoryCounts = new[] { ("all", 41), ("npc_mutants", 5), ("companions", 3), ("simulation", 4), ("warfare", 0), ("player_state", 12), ("metamorphosis", 0), ("inventory", 8), ("world", 9) };
         foreach (var (category, count) in categoryCounts)
         {
             browser.SelectCategory(category);
@@ -21,6 +21,14 @@ internal static class BrowserEditorTests
         }
         Check(categoryCounts.Where(item => item.Item1 != "all").Sum(item => item.Item2) == 41,
             "Some presets disappeared from the specific categories.");
+        foreach (var oldTab in new[] { "npc", "mutants", "npc_mutants" })
+        {
+            browser.SelectCategory(oldTab);
+            Check(browser.SelectedCategory.Id == "npc_mutants" && browser.VisibleActions.Cast<object>().Count() == 5,
+                $"Saved {oldTab} filter did not open the combined tab.");
+            Check(ActionBrowserViewModel.CategoryFor("custom.effect", oldTab) == "npc_mutants",
+                $"A custom {oldTab} template disappeared from the combined tab.");
+        }
         var npc = actions.Single(action => action.HandlerId == "spawn_random_hostile_squad");
         npc.Model.CategoryId = "npc_mutants"; // A user preset saved before the Simulation tab existed.
         browser.SelectCategory("npc_mutants");
@@ -35,7 +43,7 @@ internal static class BrowserEditorTests
             "A direct-spawn random NPC copy remained in Simulation.");
         browser.SelectCategory("npc_mutants");
         Check(browser.VisibleActions.Cast<ActionViewModel>().Any(action => action.Id == randomNpc.Id),
-            "A saved random NPC copy did not move to NPC and mutants.");
+            "A saved random NPC copy did not move to NPC.");
         var selectedSquads = actions.Single(action => action.HandlerId == "spawn_npc_squads");
         Check(selectedSquads.IsSpawnGroupBundle && selectedSquads.SpawnGroupRows.Count == 1 &&
             selectedSquads.Parameters.Select(parameter => parameter.Definition.Key)

@@ -4,7 +4,7 @@
   "handlerId": "hardcoon.adb.helicopter_companion",
   "displayName": "Вертолёт-напарник",
   "description": "Вызывает вертолёт поддержки: он следует за игроком и атакует его врагов. Начальное здоровье — 50%: вертолёт можно сбить. Его огонь не наносит урон игроку, дружественным и нейтральным NPC. По окончании времени вертолёт прекращает бой и улетает. Остаток времени и здоровье сохраняются; после перехода на другую открытую локацию сопровождение продолжается. В подземельях вертолёт ждёт возвращения на поверхность.",
-  "category": "npc_mutants", "cooldownSeconds": 3,
+  "category": "companions", "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"helicopter_sections","displayName":"Допустимые модели вертолётов","kind":"MultiChoice","catalogKind":"Helicopter","minimumSelections":1,"defaultValue":""},
     {"key":"duration_seconds","displayName":"Время патрулирования, сек.","kind":"Integer","minimum":10,"maximum":99999999,"defaultValue":"60"},
@@ -260,7 +260,7 @@ local function leave(r)
     local o=online(r.id);if identity(o,r,false) then stop_attack(o:get_helicopter()) end
     if not r.depart_announced then
         r.depart_announced=true
-        notice("Вертолёт закончил патрулирование")
+        notice("Вертолёт завершил патруль.")
     end
 end
 local function supported()

@@ -1,0 +1,111 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_reinforce_self",
+  "displayName": "Подкрепление своей группировки",
+  "description": "Подкрепление появится на точках вашей группировки. Если отметить базы и ресурсные точки, игра выберет ближайшую к вам точку со свободным местом. Вместо ближайшей можно выбрать случайную.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "count",
+      "displayName": "Количество отрядов",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 999,
+      "defaultValue": "1"
+    },
+    {
+      "key": "ranks",
+      "displayName": "Состав отрядов",
+      "kind": "MultiChoice",
+      "options": [
+        "auto",
+        "novice",
+        "advanced",
+        "veteran"
+      ],
+      "optionLabels": {
+        "auto": "По ресурсам группировки",
+        "novice": "Новички",
+        "advanced": "Опытные",
+        "veteran": "Ветераны"
+      },
+      "defaultValue": "auto",
+      "minimumSelections": 1
+    },
+    {
+      "key": "places",
+      "displayName": "Место появления",
+      "kind": "MultiChoice",
+      "options": [
+        "base",
+        "resource",
+        "territory"
+      ],
+      "optionLabels": {
+        "base": "База",
+        "resource": "Ресурсная точка",
+        "territory": "Территория"
+      },
+      "defaultValue": "base",
+      "minimumSelections": 1
+    },
+    {
+      "key": "scope",
+      "displayName": "Как выбрать точку",
+      "kind": "Choice",
+      "options": [
+        "nearest",
+        "local",
+        "random"
+      ],
+      "optionLabels": {
+        "nearest": "Ближайшая к игроку (по всей Зоне)",
+        "local": "Случайная на текущей локации",
+        "random": "Случайная по всей Зоне"
+      },
+      "defaultValue": "nearest"
+    },
+    {
+      "key": "tasks",
+      "displayName": "Задача",
+      "kind": "MultiChoice",
+      "options": [
+        "auto",
+        "defend",
+        "expand",
+        "patrol"
+      ],
+      "optionLabels": {
+        "auto": "На усмотрение группировки",
+        "defend": "Оборона",
+        "expand": "Наступление",
+        "patrol": "Патруль"
+      },
+      "defaultValue": "auto",
+      "minimumSelections": 1
+    }
+  ],
+  "parameters": {
+    "count": "1",
+    "ranks": "auto",
+    "places": "base",
+    "scope": "nearest",
+    "tasks": "auto"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    count={"1",1,999},
+    ranks={"auto","auto,novice,advanced,veteran",1},
+    places={"base","base,resource,territory",1},
+    scope={"nearest","nearest,local,random",0},
+    tasks={"auto","auto,defend,expand,patrol",1}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_reinforce_self",schema) end
+end

@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "change_money",
   "displayName": "Изменить деньги",
-  "description": "Положительная сумма добавляет игровые деньги, отрицательная — отнимает.",
+  "description": "Положительная сумма добавит герою денег, отрицательная отнимет.",
   "category": "inventory",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

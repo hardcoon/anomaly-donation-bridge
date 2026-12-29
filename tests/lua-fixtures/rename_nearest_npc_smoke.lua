@@ -132,7 +132,7 @@ assert(ordinary_near.name_value == "NPC 10",
 assert(companion.name_value == "NPC 35", "a companion was renamed")
 assert(detail == "npc_renamed_20_important_offline_pda", detail)
 local phrase = assert(anomaly_donation_bridge_common.game_text_cp1251(
-	" стал известен как: "))
+	" сменил имя на "))
 assert(#tips == 1 and tips[1].duration == 8000 and tips[1].text ==
 	"%c[255,100,255,100]NPC 20%c[default]" .. phrase ..
 	"%c[255,238,153,26]Offline Donor%c[default]",

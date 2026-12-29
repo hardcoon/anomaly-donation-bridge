@@ -342,11 +342,24 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="{Binding DisplayName, Mode=OneWay}"
-                           Foreground="{DynamicResource MutedBrush}"
-                           VerticalAlignment="Top"
-                           TextWrapping="Wrap"
-                           FontSize="12" Margin="0,0,0,7" />
+                <DockPanel Margin="0,0,0,7">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
+                                Visibility="{Binding IsFactionList, Converter={StaticResource BoolToVisibility}}">
+                        <ContentPresenter Content="{Binding FactionMode}">
+                            <ContentPresenter.Resources>
+                                <DataTemplate DataType="{x:Type vm:ParameterValueViewModel}">
+                                    <ComboBox Width="252" Margin="0,0,6,0" AutomationProperties.Name="{Binding DisplayName}"
+                                              ItemsSource="{Binding OptionEntries}" ItemTemplate="{StaticResource ParameterOptionTemplate}"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataTemplate>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                        <Button Content="Выделить всё" Command="{Binding SelectFactions}" Margin="0,0,6,0" />
+                        <Button Content="Снять все отметки" Command="{Binding ClearFactions}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding DisplayName, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" />
+                </DockPanel>
                 <StackPanel Grid.Row="1">
                     <Grid>
                         <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}">
@@ -458,7 +471,7 @@
                                 </ComboBox>
                             </StackPanel>
                         </Grid>
-                        <ItemsControl ItemsSource="{Binding MultiChoiceOptions, Mode=OneWay}">
+                        <ItemsControl ItemsSource="{Binding VisibleOptions}">
                             <ItemsControl.Style>
                                 <Style TargetType="ItemsControl">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -479,8 +492,18 @@
                                     <CheckBox Content="{Binding Label, Mode=OneWay}"
                                               IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                               ToolTip="{Binding Value, Mode=OneWay}"
-                                              MinWidth="215" Margin="0,3,12,3"
-                                              VerticalAlignment="Center" />
+                                              Margin="0,3,12,3" VerticalAlignment="Center">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                <Setter Property="MinWidth" Value="215" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DataContext.IsWarfareOrDiplomacy, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                        <Setter Property="MinWidth" Value="208" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CheckBox.Style>
+                                    </CheckBox>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -1512,8 +1535,7 @@
             <RowDefinition Height="44" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid>
-        <ui:TitleBar>
+        <ui:TitleBar Grid.RowSpan="2" Panel.ZIndex="1" Height="48" VerticalAlignment="Top" HorizontalContentAlignment="Stretch">
             <ui:TitleBar.Header>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                     <Image x:Name="ApplicationLogo" Width="24" Height="24" Margin="0,0,9,0"
@@ -1521,6 +1543,19 @@
                     <TextBlock Text="Anomaly Donation Bridge" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
             </ui:TitleBar.Header>
+            <ui:TitleBar.CenterContent>
+                <Grid SizeChanged="UpdateSlot_SizeChanged"
+                      Visibility="{Binding IsCompactLayout, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanConverter}}">
+                    <Button x:Name="HeaderBridgeUpdateButton" Content="{Binding BridgeUpdateButtonText}" Command="{Binding InstallBridgeCommand}"
+                            Visibility="{Binding ShowBridgeUpdate, Converter={StaticResource BoolToVisibility}}"
+                            Style="{StaticResource BridgeUpdateButtonStyle}" ToolTip="{Binding BridgeUpdateHint}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,10,0,0"
+                            SizeChanged="UpdateSlot_SizeChanged"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button.RenderTransform><TranslateTransform x:Name="UpdateButtonOffset" /></Button.RenderTransform>
+                    </Button>
+                </Grid>
+            </ui:TitleBar.CenterContent>
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"
                             Visibility="{Binding IsCompactLayout, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanConverter}}">
@@ -1532,14 +1567,6 @@
                 </StackPanel>
             </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
-            <Grid Visibility="{Binding IsCompactLayout, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanConverter}}">
-                <Button x:Name="HeaderBridgeUpdateButton" Content="{Binding BridgeUpdateButtonText}" Command="{Binding InstallBridgeCommand}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Visibility="{Binding ShowBridgeUpdate, Converter={StaticResource BoolToVisibility}}"
-                        Style="{StaticResource AccentOutlineButtonStyle}" ToolTip="{Binding BridgeUpdateHint}" Padding="10,4"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True" />
-            </Grid>
-        </Grid>
     <Grid x:Name="InterfaceRoot" Grid.Row="1">
         <Grid.LayoutTransform>
             <ScaleTransform ScaleX="{Binding InterfaceScaleFactor}" ScaleY="{Binding InterfaceScaleFactor}" />

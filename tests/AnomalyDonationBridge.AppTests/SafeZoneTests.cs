@@ -72,6 +72,15 @@ internal static class SafeZoneTests
               !command.RequireSafeZoneCheck && PipeProtocol.Command(command).Split('\t').Length == 7,
             "Disabling safety left stale guard metadata on a queued command.");
 
+        var oldIds = new[] { "spawn_npcs", "spawn_mutants", "hardcoon.adb.mutant_companion_v2", "spawn_npc_squads" };
+        var migrated = new SafeZoneRuleViewModel(new SafeZoneRule
+        {
+            LevelName = "l01_escape", BlockAll = false, HandlerIds = [oldIds[2]]
+        }, oldIds.Select(id => new ActionDefinition { Id = id, HandlerId = id, DisplayName = id, CategoryId = "npc_mutants" }).ToList());
+        Check(migrated.Groups.Select(group => group.Name).SequenceEqual(["NPC и мутанты", "Напарник", "A-Life"]) &&
+              migrated.Groups.First() is { IsExpanded: true, Effects.Count: 2 } &&
+              migrated.ToSettings().HandlerIds.SequenceEqual([oldIds[2]]), "Regrouping categories lost a saved safe-zone selection.");
+
         var editor = new SafeZoneEditorViewModel(settings.SafeZone,
             [Level("l01_escape", "Кордон"), Level("l05_bar", "Бар")],
             [Effect("change_money", "Деньги"), Effect("spawn_mutants", "Мутанты")]);

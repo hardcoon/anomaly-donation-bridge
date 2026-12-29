@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "remove_equipment",
   "displayName": "Снять экипировку",
-  "description": "Штатно снимает броню, шлем или оба предмета и оставляет их в инвентаре.",
+  "description": "Снимает с героя броню, шлем или оба предмета. Вещи останутся в инвентаре.",
   "category": "inventory",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

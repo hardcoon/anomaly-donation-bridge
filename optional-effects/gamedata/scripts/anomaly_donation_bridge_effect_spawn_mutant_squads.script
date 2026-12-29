@@ -2,8 +2,8 @@
 {
   "schemaVersion": 1,
   "handlerId": "spawn_mutant_squads",
-  "displayName": "Спавн отряда мутантов (вызывает проблемы)",
-  "description": "Создаёт выбранные полноценные сквады мутантов прямо возле персонажа.",
+  "displayName": "Спавн отряда мутантов",
+  "description": "Рядом с героем появятся выбранные отряды мутантов.",
   "category": "simulation",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

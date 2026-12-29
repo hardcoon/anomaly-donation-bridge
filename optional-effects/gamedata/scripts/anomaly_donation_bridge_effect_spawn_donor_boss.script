@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "handlerId": "spawn_donor_boss",
   "displayName": "Донат-босс",
-  "description": "Создаёт на текущей локации одиночного NPC с именем донатчика. NPC принадлежит штатной враждебной группировке арены и преследует игрока.",
-  "category": "npc_mutants",
+  "description": "На вашей локации появится противник с именем донатчика. Он будет преследовать героя.",
+  "category": "npc",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"npc_sections","displayName":"Допустимые варианты","kind":"MultiChoice","catalogKind":"Npc","minimumSelections":0,"defaultValue":""},

@@ -1,0 +1,144 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_loss",
+  "displayName": "Отнять подкрепление у выбранной группировки",
+  "description": "С галочкой каждая выбранная группировка потеряет все отряды на одной точке. Отряды в пути и на других точках останутся. Без галочки вы задаёте число отрядов для каждой группировки. Если подходящих отрядов меньше, погибнут только они. Отряды с важными персонажами игра пропустит.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "factions",
+      "displayName": "Группировки",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg",
+        "zombied"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ",
+        "zombied": "Зомбированные"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 1
+    },
+    {
+      "key": "faction_mode",
+      "displayName": "Выбор группировок",
+      "kind": "Choice",
+      "options": [
+        "random",
+        "all"
+      ],
+      "optionLabels": {
+        "random": "Одна случайная из отмеченных",
+        "all": "Все отмеченные"
+      },
+      "defaultValue": "random"
+    },
+    {
+      "key": "garrison",
+      "displayName": "Все отряды на одной точке",
+      "kind": "Choice",
+      "options": [
+        "false",
+        "true"
+      ],
+      "optionLabels": {
+        "false": "Нет",
+        "true": "Да"
+      },
+      "defaultValue": "false"
+    },
+    {
+      "key": "count",
+      "displayName": "Количество отрядов",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 999,
+      "defaultValue": "1"
+    },
+    {
+      "key": "places",
+      "displayName": "Где искать отряды",
+      "kind": "MultiChoice",
+      "options": [
+        "base",
+        "resource",
+        "territory",
+        "road",
+        "patrol"
+      ],
+      "optionLabels": {
+        "base": "База",
+        "resource": "Ресурсная точка",
+        "territory": "Территория",
+        "road": "В пути",
+        "patrol": "Патруль"
+      },
+      "defaultValue": "base,resource,territory,road,patrol",
+      "minimumSelections": 1
+    },
+    {
+      "key": "scope",
+      "displayName": "Приоритет",
+      "kind": "Choice",
+      "options": [
+        "nearest",
+        "local",
+        "random"
+      ],
+      "optionLabels": {
+        "nearest": "Ближайшие к игроку",
+        "local": "Случайные на текущей локации",
+        "random": "Случайные по всей Зоне"
+      },
+      "defaultValue": "nearest"
+    }
+  ],
+  "parameters": {
+    "factions": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "faction_mode": "random",
+    "garrison": "false",
+    "count": "1",
+    "places": "base,resource,territory,road,patrol",
+    "scope": "nearest"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    factions={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg,zombied",1},
+    faction_mode={"random","random,all",0},
+    garrison={"false","false,true",0},
+    count={"1",1,999},
+    places={"base,resource,territory,road,patrol","base,resource,territory,road,patrol",1},
+    scope={"nearest","nearest,local,random",0}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_loss",schema) end
+end

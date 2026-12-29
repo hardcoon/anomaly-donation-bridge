@@ -1,0 +1,32 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_leader",
+  "displayName": "Падение лидера",
+  "description": "Группировка, у которой больше всего точек в Зоне, потеряет часть своих отрядов. Это может быть и ваша группировка. При равенстве точек игра сравнит число боевых отрядов.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "percent",
+      "displayName": "Потери, %",
+      "kind": "Integer",
+      "minimum": 5,
+      "maximum": 100,
+      "defaultValue": "50"
+    }
+  ],
+  "parameters": {
+    "percent": "50"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    percent={"50",5,100}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_leader",schema) end
+end

@@ -34,7 +34,7 @@ internal static class SafeZoneUiChecks
             foreach (var script in Directory.EnumerateFiles(loader.EffectsDirectory, "*.script"))
                 File.Copy(script, Path.Combine(game, "gamedata", "scripts", Path.GetFileName(script)));
             var presets = loader.Load(game).Presets.ToList();
-            Check(presets.Count == 79, "UI fixture must contain all 79 real templates.");
+            Check(presets.Count == 92, "UI fixture must contain all 92 real templates.");
             typeof(BridgeRuntime).GetField("_presets", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(runtime, presets);
             var catalog = new CatalogSnapshot(new CatalogRevision("safe-zone-ui"), new string('a',64),
                 [SafeZoneTests.Level("l01_escape","Кордон"),SafeZoneTests.Level("l05_bar","Бар"),SafeZoneTests.Level("l02_garbage","Свалка")]);
@@ -104,7 +104,7 @@ internal static class SafeZoneUiChecks
                             selectedMode.GetBindingExpression(ToggleButton.IsCheckedProperty)!.UpdateSource();
                             Layout(root,width);
                             Check(rule.BlockSelected && allMode.IsChecked==false,"Styled radios failed to restore selected-effect mode.");
-                            Check(rule.TotalCount==79,"Template picker lost shipped templates.");
+                            Check(rule.TotalCount==92,"Template picker lost shipped templates.");
                             var checkbox=Find<CheckBox>(pane).Single(box=>box.DataContext is SafeZoneEffectViewModel effect && effect.HandlerId=="spawn_mutants");
                             checkbox.SetCurrentValue(ToggleButton.IsCheckedProperty,false);
                             checkbox.GetBindingExpression(ToggleButton.IsCheckedProperty)!.UpdateSource();
@@ -159,7 +159,7 @@ internal static class SafeZoneUiChecks
                 PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
                 runtime.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }
-            Console.WriteLine("PASS standalone safe-zone WPF: 80 dark/light and width/state cases, bulk marking all 79 templates, empty/disabled states and no binding errors.");
+            Console.WriteLine("PASS standalone safe-zone WPF: 80 dark/light and width/state cases, bulk marking all 92 templates, empty/disabled states and no binding errors.");
             return 0;
         }
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
@@ -178,12 +178,12 @@ internal static class SafeZoneUiChecks
         var original=rule.ToSettings().HandlerIds.ToHashSet(StringComparer.Ordinal);
         selectAll.Command.Execute(null);
         Layout(root,width);
-        Check(!selectAll.IsEnabled && clear.IsEnabled && rule.SelectionLabel=="79 из 79" &&
+        Check(!selectAll.IsEnabled && clear.IsEnabled && rule.SelectionLabel=="92 из 92" &&
             rule.Groups.All(group=>group.SelectionLabel==$"{group.Effects.Count} / {group.Effects.Count}"),
             "Checking all effects did not update the buttons and counters across groups.");
         clear.Command.Execute(null);
         Layout(root,width);
-        Check(selectAll.IsEnabled && !clear.IsEnabled && rule.SelectionLabel=="0 из 79" &&
+        Check(selectAll.IsEnabled && !clear.IsEnabled && rule.SelectionLabel=="0 из 92" &&
             rule.Groups.All(group=>group.SelectionLabel==$"0 / {group.Effects.Count}"),
             "Clearing effects did not update the buttons and counters across groups.");
         foreach(var effect in rule.Groups.SelectMany(group=>group.Effects)) effect.IsSelected=original.Contains(effect.HandlerId);

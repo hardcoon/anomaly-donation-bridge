@@ -2,9 +2,9 @@
 {
   "schemaVersion": 1,
   "handlerId": "spawn_random_npcs",
-  "displayName": "Случайные NPC (без сквада)",
-  "description": "Выбирает NPC из разрешённых секций и создаёт отдельных персонажей, а не симуляционный отряд.",
-  "category": "npc_mutants",
+  "displayName": "Случайные NPC (без отряда)",
+  "description": "Рядом с героем появятся случайные NPC без общего отряда.",
+  "category": "npc",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {

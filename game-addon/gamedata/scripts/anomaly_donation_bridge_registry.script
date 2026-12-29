@@ -338,6 +338,9 @@ function dispatch(action_id, context, params, before_execute)
 	if recovery then
 		for key in pairs(params) do if key~="reset_to_defaults" then recovery=false;break end end
 	end
+	if action_id=="hardcoon.adb.shuffle_relations" and type(descriptor.is_diplomacy_reset)=="function" then
+		recovery=descriptor.is_diplomacy_reset(context,params)
+	end
 	if action_id=="hardcoon.adb.object_rain" and type(descriptor.is_object_rain_cleanup)=="function" then
 		recovery=descriptor.is_object_rain_cleanup(context,params)
 	end

@@ -769,7 +769,7 @@ assert(boost_values.max_weight == 75 and boost_values.max_walk_weight == 85 and
 	boost_values.jump_speed == 10 and math.abs(boost_values.sprint_koef - 1.8) < 0.0001 and
 	math.abs(boost_values.run_coef - 1.65) < 0.0001)
 assert(pda_messages[#pda_messages] == anomaly_donation_bridge_common.game_text_cp1251(
-	"Параметры героя временно изменены на 5 сек."))
+	"Параметры героя изменены на 5 сек."))
 assert(persisted_actor_values.adb_actor_boost_v1 == nil,
 	"Temporary boosts must not store bonuses/timers in the game save")
 boost_values.max_weight, boost_values.max_walk_weight, boost_values.jump_speed = 50, 60, 5
@@ -839,7 +839,7 @@ parameters_handler.update()
 assert(boost_values.max_weight == 75 and boost_values.max_walk_weight == 85 and
 	boost_values.jump_speed == 10)
 assert(pda_messages[#pda_messages] == anomaly_donation_bridge_common.game_text_cp1251(
-	"Параметры героя изменены и сохранены: прыжок 100%, скорость 50%, вес 25 кг."))
+	"Прыжок 100%, скорость 50%, вес 25 кг."))
 
 -- Permanent changes may be triggered repeatedly, but must stop growing at
 -- the same ceiling instead of eventually breaking movement physics.

@@ -28,7 +28,7 @@ local TRAVEL = {teleport_random_level=true, ["hardcoon.adb.new_life"]=true, ["ha
 local READY_MESSAGES = {
     stash="Ждём доступный тайник",
     equipment="В игре нет подходящих лёгких комплектов",
-    appearance="Ждём доступные визуалы соперников",
+    appearance="Подбираем облик соперников",
     map="Ждём подходящую локацию",
     search="Ищем точки высадки",
     mode="Ждём завершения текущего режима героя"
@@ -179,7 +179,7 @@ local function show_hud(match)
         detail = READY_MESSAGES[match.waiting]
         for i, entry in ipairs(match.roster) do names[i]=entry.name end
     elseif match.level~=level.name() then
-        title = "Батлл-роял ждёт возвращения на исходную локацию"
+        title = "Вернитесь на локацию матча"
     elseif match.phase=="fighting" then
         title = "Осталось в живых: "..alive_count(match)
     elseif match.phase=="rollback" then
@@ -1016,8 +1016,8 @@ local function recover_stashes(actor)
                 local has_marker=remaining and server(stash) and marked(stash.id,STASH_SPOT)
                 if has_marker or not remaining then
                     entry.victory=nil
-                    pda_message(actor,has_marker and "Вы смогли выжить. Ваше снаряжение отмечено на карте в КПК." or
-                        "Вы смогли выжить.")
+                    pda_message(actor,has_marker and "Вы выжили. Снаряжение отмечено на карте." or
+                        "Вы выжили.")
                 end
             end
         end

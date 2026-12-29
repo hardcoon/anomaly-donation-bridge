@@ -12,6 +12,16 @@ namespace AnomalyDonationBridge.App;
 
 public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
+    private void UpdateSlot_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // WPF UI centres the slot between the logo and window controls. Keep the
+        // button centred on the whole window while retaining title-bar hit testing.
+        if (HeaderBridgeUpdateButton.Visibility != Visibility.Visible) return;
+        var root = (FrameworkElement)Content;
+        var centre = HeaderBridgeUpdateButton.TranslatePoint(new Point(HeaderBridgeUpdateButton.ActualWidth / 2, 0), root);
+        UpdateButtonOffset.X = Math.Round(UpdateButtonOffset.X + root.ActualWidth / 2 - centre.X);
+    }
+
     private void TemplateSearch_Click(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.ShowTemplateSearch) return;

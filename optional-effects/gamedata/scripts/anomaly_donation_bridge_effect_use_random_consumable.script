@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "use_random_consumable",
   "displayName": "Использовать случайный расходник",
-  "description": "Штатно использует случайную еду, напиток или медицинский предмет и расходует одно применение.",
+  "description": "Герой один раз использует случайную еду, напиток или лекарство из инвентаря.",
   "category": "inventory",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

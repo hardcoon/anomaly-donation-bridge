@@ -1,0 +1,172 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_defect",
+  "displayName": "Перейти на сторону врага",
+  "description": "Отряды перейдут в другую группировку со своим снаряжением. Напарниками они не станут. При выборе нескольких группировок игра разобьёт их на пары. Если вы выбрали три группировки сверху и две снизу, одна случайная группировка сверху останется в стороне.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "factions",
+      "displayName": "Откуда уйдут отряды",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg",
+        "zombied"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ",
+        "zombied": "Зомбированные"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 1
+    },
+    {
+      "key": "faction_mode",
+      "displayName": "Выбор группировок",
+      "kind": "Choice",
+      "options": [
+        "random",
+        "all"
+      ],
+      "optionLabels": {
+        "random": "Одна случайная из отмеченных",
+        "all": "Все отмеченные"
+      },
+      "defaultValue": "random"
+    },
+    {
+      "key": "destination",
+      "displayName": "Перейти на сторону",
+      "kind": "Choice",
+      "options": [
+        "enemy",
+        "other",
+        "actor",
+        "chosen"
+      ],
+      "optionLabels": {
+        "enemy": "Случайного противника",
+        "other": "Случайной другой группировки",
+        "actor": "Группировки игрока",
+        "chosen": "Отмеченных группировок"
+      },
+      "defaultValue": "enemy"
+    },
+    {
+      "key": "recipients",
+      "displayName": "К кому перейти",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg",
+        "zombied"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ",
+        "zombied": "Зомбированные"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 1
+    },
+    {
+      "key": "units",
+      "displayName": "Как выбрать число отрядов",
+      "kind": "Choice",
+      "options": [
+        "count",
+        "percent"
+      ],
+      "optionLabels": {
+        "count": "Количество отрядов",
+        "percent": "Процент отрядов"
+      },
+      "defaultValue": "count"
+    },
+    {
+      "key": "count",
+      "displayName": "Количество отрядов",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 999,
+      "defaultValue": "1"
+    },
+    {
+      "key": "percent",
+      "displayName": "Доля отрядов, %",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 100,
+      "defaultValue": "25"
+    }
+  ],
+  "parameters": {
+    "factions": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "faction_mode": "random",
+    "destination": "enemy",
+    "recipients": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "units": "count",
+    "count": "1",
+    "percent": "25"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    factions={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg,zombied",1},
+    faction_mode={"random","random,all",0},
+    destination={"enemy","enemy,other,actor,chosen",0},
+    recipients={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg,zombied",1},
+    units={"count","count,percent",0},
+    count={"1",1,999},
+    percent={"25",1,100}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_defect",schema) end
+end

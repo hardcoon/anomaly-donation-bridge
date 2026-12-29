@@ -1,7 +1,7 @@
 --[[ADB_PRESET_V1
 {
   "schemaVersion":1,"handlerId":"hardcoon.adb.stationary_mgun","displayName":"Стационарный пулемёт",
-  "description":"Создаёт рядом штатный управляемый пулемёт с бесконечными патронами. Сохраняются сам пулемёт и остаток таймера. Время работы: 0–6000 секунд; 0 — постоянно, в том числе после переходов между локациями. После таймера герой штатно выходит, в КПК приходит предупреждение; через 5 секунд пулемёт взрывается. Пулемёт остаётся на своей локации.",
+  "description":"Рядом появится пулемёт с бесконечными патронами. Когда время выйдет, герой перестанет управлять пулемётом, а в КПК придёт предупреждение. Через 5 секунд пулемёт взорвётся. Укажите 0, чтобы оставить его навсегда. Пулемёт и оставшееся время сохраняются вместе с игрой. Пулемёт остаётся на своей локации.",
   "category":"world","cooldownSeconds":3,
   "parameterDefinitions":[
     {"key":"lifetime_seconds","displayName":"Время существования, сек. (0 — постоянно)","kind":"Integer","minimum":0,"maximum":6000,"defaultValue":"60"},
@@ -283,7 +283,7 @@ local function warn(r)
     if r.warned then return end;r.warned=true
     if news_manager and type(news_manager.send_tip)=="function" then
         pcall(news_manager.send_tip,actor(),anomaly_donation_bridge_common.game_text_cp1251_lossy(
-            "Пулемёт сейчас рванёт, нужно уходить"),nil,nil,5000)
+            "Пулемёт взорвётся через 5 секунд!"),nil,nil,5000)
     end
 end
 local function process(r)

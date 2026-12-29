@@ -58,7 +58,7 @@ internal static class SafeZoneConfig
     internal static CatalogCommandValidationResult Prepare(GameCommand command, CapabilitySet capabilities,
         SafeZoneSettings settings, bool synchronized)
     {
-        if (ActorBoostRecovery.IsResetCommand(command) || ObjectRainCleanup.IsCleanupCommand(command))
+        if (ActorBoostRecovery.IsResetCommand(command) || ObjectRainCleanup.IsCleanupCommand(command) || DiplomacyReset.IsResetCommand(command))
         {
             command.RequireSafeZoneCheck = false;
             command.SafeZoneRevision = string.Empty;

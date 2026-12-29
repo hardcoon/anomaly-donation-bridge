@@ -284,9 +284,11 @@ local function finish(reason)
     if type(flush) == "function" then pcall(flush) end
     if reason == nil and db and db.actor and news_manager and
         type(news_manager.send_tip) == "function" then
-        local text = "Удалено тел: " .. completed.removed .. ". Собрано предметов: " ..
-            completed.items .. ". Пропущено тел: " .. (completed.skipped + completed.failed) .. "."
-        if completed.bag_id then text = text .. " Лут в рюкзаке у места запуска очистки." end
+        local text = "Убрано тел: " .. completed.removed .. "."
+        local skipped = completed.skipped + completed.failed
+        if skipped > 0 then text = text .. " Пропущено: " .. skipped .. "." end
+        if completed.items > 0 then text = text .. " Собрано предметов: " .. completed.items .. "." end
+        if completed.bag_id then text = text .. " Рюкзак на месте сбора." end
         local encoded = anomaly_donation_bridge_common.game_text_cp1251(text)
         if encoded then pcall(news_manager.send_tip, db.actor, encoded, nil, nil, 8000) end
     end

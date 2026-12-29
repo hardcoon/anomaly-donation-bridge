@@ -2,8 +2,8 @@
 {
   "schemaVersion": 1,
   "handlerId": "spawn_npc_squads",
-  "displayName": "Спавн отряда NPC (вызывает проблемы)",
-  "description": "Создаёт выбранные полноценные сквады NPC прямо возле персонажа.",
+  "displayName": "Спавн отряда NPC",
+  "description": "Рядом с героем появятся выбранные отряды NPC.",
   "category": "simulation",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

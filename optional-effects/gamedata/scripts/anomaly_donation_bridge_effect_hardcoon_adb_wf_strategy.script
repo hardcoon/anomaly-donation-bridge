@@ -1,0 +1,105 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_strategy",
+  "displayName": "Изменить стратегию группировки",
+  "description": "В обороне группировка не начнёт новых атак. Отряды, которые уже получили приказ, продолжат его выполнять. В наступлении группировка будет чаще отправлять отряды в атаку. Вернуть обычные приказы можно в любой момент.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "factions",
+      "displayName": "Группировки",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg",
+        "zombied"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ",
+        "zombied": "Зомбированные"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 1
+    },
+    {
+      "key": "faction_mode",
+      "displayName": "Выбор группировок",
+      "kind": "Choice",
+      "options": [
+        "random",
+        "all"
+      ],
+      "optionLabels": {
+        "random": "Одна случайная из отмеченных",
+        "all": "Все отмеченные"
+      },
+      "defaultValue": "random"
+    },
+    {
+      "key": "mode",
+      "displayName": "Стратегия",
+      "kind": "Choice",
+      "options": [
+        "expand",
+        "defend",
+        "restore"
+      ],
+      "optionLabels": {
+        "expand": "Наступление",
+        "defend": "Оборона",
+        "restore": "Вернуть обычные приказы"
+      },
+      "defaultValue": "expand"
+    },
+    {
+      "key": "hours",
+      "displayName": "Продолжительность, игровых часов",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 900,
+      "defaultValue": "24"
+    }
+  ],
+  "parameters": {
+    "factions": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "faction_mode": "random",
+    "mode": "expand",
+    "hours": "24"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    factions={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg,zombied",1},
+    faction_mode={"random","random,all",0},
+    mode={"expand","expand,defend,restore",0},
+    hours={"24",1,900}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_strategy",schema) end
+end

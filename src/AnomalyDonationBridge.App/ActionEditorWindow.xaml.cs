@@ -21,7 +21,12 @@ public partial class ActionEditorWindow : FluentDialogWindow
     {
         if (await _viewModel.SaveAsync()) DialogResult = true;
     }
-    private async void ImmediateAction_Click(object sender, RoutedEventArgs e) => await _viewModel.RunImmediateActionAsync();
+    private async void ImmediateAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Draft.HandlerId == DiplomacyReset.HandlerId &&
+            !AppDialogs.Confirm(this, "Сбросить отношения?", _viewModel.ImmediateActionDescription, "Сбросить")) return;
+        await _viewModel.RunImmediateActionAsync();
+    }
     private void SourceLink_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkContentElement { DataContext: TemplateSourceLink link }) _viewModel.OpenSource(link);

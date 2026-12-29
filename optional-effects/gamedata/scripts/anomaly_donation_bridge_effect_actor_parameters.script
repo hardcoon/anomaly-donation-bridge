@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "actor_parameters",
   "displayName": "Постоянно изменить параметры героя",
-  "description": "Навсегда для текущего сохранения увеличивает или уменьшает высоту прыжка, скорость и переносимый вес. Повторные срабатывания складываются, но рост скорости ограничен безопасным пределом.",
+  "description": "Меняет высоту прыжка, скорость бега и вес, который можно нести. Изменения остаются в сохранении и складываются при каждом повторе. У скорости есть верхний предел.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
@@ -240,8 +240,8 @@ local function actor_parameters_execute(context)
 		return "uncertain", "actor_parameters_persist_failed_rolled_back"
 	end
 	local cap_notice = context.options.speed_capped and
-		" Скорость ограничена безопасным пределом." or ""
-	pda_tip(context.actor, "Параметры героя изменены и сохранены: прыжок " ..
+		" Скорость ограничена." or ""
+	pda_tip(context.actor, "Прыжок " ..
 		tostring(context.options.jump) .. "%, скорость " ..
 		tostring(context.options.speed) .. "%, вес " ..
 		tostring(context.options.weight) .. " кг." .. cap_notice)

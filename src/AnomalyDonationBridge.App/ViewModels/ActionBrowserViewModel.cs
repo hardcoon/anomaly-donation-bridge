@@ -155,8 +155,11 @@ public sealed class ActionBrowserViewModel : ObservableObject
     [new(-1, "Компактный список"), new(0, "Сетка: авто"), new(1, "1 колонка"),
      new(2, "2 колонки"), new(3, "3 колонки"), new(4, "4 колонки"), new(5, "5 колонок")];
 
+    internal static ActionCategory NpcAndMutants { get; } = new("npc_mutants", "NPC и мутанты");
+
     public static IReadOnlyList<ActionCategory> Categories { get; } =
-    [new("all", "Все"), new("npc_mutants", "NPC и мутанты"), new("simulation", "Симуляция"), new("player_state", "Состояния игрока"), new("metamorphosis", "Метаморфоз"), new("inventory", "Инвентарь"), new("world", "Мировые события")];
+    [new("all", "Все"), NpcAndMutants, new("companions", "Напарник"),
+     new("simulation", "A-Life"), new("warfare", "Warfare"), new("player_state", "Состояния игрока"), new("metamorphosis", "Метаморфоз"), new("inventory", "Инвентарь"), new("world", "Мировые события")];
 
     private ActionCategory _selectedCategory = Categories[0];
     private bool _groupByTags;
@@ -346,6 +349,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
     }
     public void SelectCategory(string id, string legacyPlayerSubcategory = "all")
     {
+        id = TabId(id);
         if (id == "player") id = legacyPlayerSubcategory == "inventory" ? "inventory" : "player_state";
         SelectedCategory = Categories.FirstOrDefault(category => category.Id == id) ?? Categories[0];
     }
@@ -608,8 +612,7 @@ public sealed class ActionBrowserViewModel : ObservableObject
         Dictionary<ActionViewModel, (int Visual, int Sequence)> Ordinals);
 
     private SearchItem[] Snapshot() => _actions.Select(action => new SearchItem(action, action.DisplayName,
-        HasCanonicalSpawnCategory(action.HandlerId) || string.IsNullOrWhiteSpace(action.Model.CategoryId)
-            ? CategoryFor(action.HandlerId) : action.Model.CategoryId,
+        CategoryFor(action.HandlerId, action.Model.CategoryId),
         _groupEqualPrices ? PriceSignature(action) : null,
         DonationCurrencyPriceCalculator.SortAmountInRubles(action.Model.Triggers, _rublesPerUnit),
         action.Model.StrictSequence, action.Model.GroupDelaySeconds, action.DisplayOrdinal, action.TemplateTags,
@@ -773,22 +776,24 @@ public sealed class ActionBrowserViewModel : ObservableObject
 
     private static string DefaultGroupName(int count) => $"Шаблонов: {count}";
 
-    private static bool HasCanonicalSpawnCategory(string handlerId) => handlerId is
-        "spawn_npcs" or "spawn_mutants" or
-        "spawn_npc_squads" or "spawn_mutant_squads" or
-        "spawn_random_hostile_squad" or "spawn_random_mutant_pack" or
-        "spawn_random_npcs" or "spawn_random_mutants" or "spawn_named_companion" or
-        "spawn_mutant_companion" or "spawn_donor_boss" or "kill_companions";
+    // Keep both local7 filters and file categories usable without rewriting saved cards.
+    private static string TabId(string id) => id is "npc" or "mutants" ? NpcAndMutants.Id : id;
 
-    public static string CategoryFor(string handlerId) => handlerId switch
+    // Resolve known handlers before consulting the stored category of an older copy.
+    public static string CategoryFor(string handlerId, string? storedId = null) => handlerId switch
     {
-        "hardcoon.adb.burer_form" => "metamorphosis",
-        "hardcoon.adb.special_companion" => "npc_mutants",
-        "spawn_npcs" or "spawn_mutants" or
-        "spawn_random_npcs" or "spawn_random_mutants" or "spawn_named_companion" or
-        "spawn_mutant_companion" or "spawn_donor_boss" or "kill_companions" => "npc_mutants",
+        "spawn_npcs" or "spawn_random_npcs" or "spawn_donor_boss" or "hardcoon.adb.annoying_fan" or
+        "hardcoon.adb.donor_thief" or "hardcoon.adb.helicopter_boss" or "hardcoon.adb.rename_nearest_npc" or
+        "hardcoon.adb.wandering_trader" or "spawn_mutants" or "spawn_random_mutants" => NpcAndMutants.Id,
+        "spawn_named_companion" or "spawn_mutant_companion" or "kill_companions" or
+        "hardcoon.adb.special_companion" or "hardcoon.adb.btr_companion" or "hardcoon.adb.helicopter_companion" or
+        "hardcoon.adb.companion_kidnap" or "hardcoon.adb.mutant_companion_v2" or "hardcoon.adb.traitor" => "companions",
         "spawn_npc_squads" or "spawn_mutant_squads" or
         "spawn_random_hostile_squad" or "spawn_random_mutant_pack" => "simulation",
+        _ when !string.IsNullOrWhiteSpace(storedId) => TabId(storedId),
+        "hardcoon.adb.shuffle_relations" or "hardcoon.adb.great_emission" => "simulation",
+        _ when handlerId.StartsWith("hardcoon.adb.wf_", StringComparison.Ordinal) => "warfare",
+        "hardcoon.adb.burer_form" => "metamorphosis",
         "add_radiation" or "change_health" or "change_needs" or "get_drunk" or "sleep_hours" or
         "god_mode" or "teleport_random" or "change_player_faction" or "actor_boost" or
         "actor_parameters" or "hide_hud" or "change_player_name" => "player_state",

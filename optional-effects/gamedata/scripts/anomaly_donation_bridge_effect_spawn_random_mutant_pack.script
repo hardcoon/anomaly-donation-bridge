@@ -2,8 +2,8 @@
 {
   "schemaVersion": 1,
   "handlerId": "spawn_random_mutant_pack",
-  "displayName": "Случайный сквад мутантов (вызывает проблемы)",
-  "description": "Создаёт один из настоящих отрядов мутантов текущей сборки игры.",
+  "displayName": "Случайный отряд мутантов",
+  "description": "Рядом с героем появится случайный отряд мутантов из вашей сборки игры.",
   "category": "simulation",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

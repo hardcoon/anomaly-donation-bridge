@@ -315,7 +315,7 @@ internal static class BrowserViewUiChecks
                     browser.VisibleActions.Cast<ActionViewModel>().All(action => action.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase)) &&
                     !browser.VisibleActions.IsEmpty, "Search query/filter lost when switching template sections.");
                 var categories = Find<ListBox>(root).Single(list => ReferenceEquals(list.ItemsSource, ActionBrowserViewModel.Categories));
-                Check(categories.Items.Count == 7 && search.TranslatePoint(new Point(0, search.ActualHeight), categories).Y <= 1,
+                Check(categories.Items.Count == ActionBrowserViewModel.Categories.Count && search.TranslatePoint(new Point(0, search.ActualHeight), categories).Y <= 1,
                     "The full category list must appear below search in every template section.");
                 var searchY = search.TranslatePoint(new Point(0, search.ActualHeight / 2), root).Y;
                 Check(Math.Abs(tools.TranslatePoint(new Point(), root).X - search.TranslatePoint(new Point(search.ActualWidth, 0), root).X - 8) <= 1,

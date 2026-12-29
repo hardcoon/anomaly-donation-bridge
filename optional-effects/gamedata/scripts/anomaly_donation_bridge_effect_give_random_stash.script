@@ -3,7 +3,7 @@
   "schemaVersion":1,
   "handlerId":"give_random_stash",
   "displayName":"Выдать случайный тайник",
-  "description":"Штатно выдаёт наводку на случайный доступный тайник, наполняет его, ставит метку и сообщает фактическую локацию в КПК.",
+  "description":"В случайном тайнике появятся вещи. В КПК придёт наводка, а на карте появится метка тайника.",
   "category":"world",
   "cooldownSeconds":3,
   "parameterDefinitions":[],

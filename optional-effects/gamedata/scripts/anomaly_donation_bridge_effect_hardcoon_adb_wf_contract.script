@@ -1,0 +1,50 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_contract",
+  "displayName": "Заключить временный контракт",
+  "description": "Пока действует контракт, группировки меняют отношения друг с другом. Новый контракт заменяет предыдущий. Когда он закончится, прежний снова вступит в силу, если его срок ещё не вышел. Повтор продлевает действующий контракт. Сроки сохраняются вместе с игрой.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "mode",
+      "displayName": "Условия контракта",
+      "kind": "Choice",
+      "options": [
+        "war",
+        "against",
+        "peace"
+      ],
+      "optionLabels": {
+        "war": "Все против всех",
+        "against": "Все против игрока",
+        "peace": "Всеобщее перемирие"
+      },
+      "defaultValue": "peace"
+    },
+    {
+      "key": "hours",
+      "displayName": "Продолжительность, игровых часов",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 900,
+      "defaultValue": "24"
+    }
+  ],
+  "parameters": {
+    "mode": "peace",
+    "hours": "24"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    mode={"peace","war,against,peace",0},
+    hours={"24",1,900}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_contract",schema) end
+end

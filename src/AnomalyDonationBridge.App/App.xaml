@@ -721,6 +721,16 @@
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
+        <Style x:Key="BridgeUpdateButtonStyle" TargetType="Button" BasedOn="{StaticResource FluentVariantButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource TriggerChipBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="16,5" />
+            <Setter Property="ForceCursor" Value="True" />
+        </Style>
+
         <Style x:Key="SuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource FluentVariantButtonStyle}">
             <Setter Property="Background" Value="{DynamicResource FeedbackSuccessFillBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource FeedbackSuccessTextBrush}" />

@@ -203,8 +203,8 @@ internal static class Program
         var randomMutantPack = presets.Single(x => x.HandlerId == "spawn_random_mutant_pack");
         var selectedNpcSquads = presets.Single(x => x.HandlerId == "spawn_npc_squads");
         var selectedMutantSquads = presets.Single(x => x.HandlerId == "spawn_mutant_squads");
-        Equal("Спавн отряда NPC (вызывает проблемы)", selectedNpcSquads.DisplayName, "selected NPC squad preset name");
-        Equal("Спавн отряда мутантов (вызывает проблемы)", selectedMutantSquads.DisplayName, "selected mutant squad preset name");
+        Equal("Спавн отряда NPC", selectedNpcSquads.DisplayName, "selected NPC squad preset name");
+        Equal("Спавн отряда мутантов", selectedMutantSquads.DisplayName, "selected mutant squad preset name");
         Equal(CatalogEntryKind.StalkerSquad,
             selectedNpcSquads.ParameterDefinitions.Single(x => x.Key == "section_id").CatalogKind,
             "selected NPC squad uses the squad catalog");
@@ -222,8 +222,8 @@ internal static class Program
             "selected squad serializes its exact template and squad count");
         Equal("42", selectedSquadParameters["radius_meters"], "selected squad preserves spawn radius");
         Equal("false", selectedSquadParameters["force_hostile"], "selected squad preserves hostility setting");
-        Equal("Случайный сквад NPC (вызывает проблемы)", hostileSquad.DisplayName, "NPC squad preset name");
-        Equal("Случайный сквад мутантов (вызывает проблемы)", randomMutantPack.DisplayName, "mutant squad preset name");
+        Equal("Случайный отряд NPC", hostileSquad.DisplayName, "NPC squad preset name");
+        Equal("Случайный отряд мутантов", randomMutantPack.DisplayName, "mutant squad preset name");
         foreach (var randomSpawn in new[] { hostileSquad, randomMutantPack })
         {
             Equal(5, randomSpawn.ParameterDefinitions.Count, $"{randomSpawn.HandlerId} parameter count");
@@ -401,7 +401,7 @@ internal static class Program
             anomalySection.OptionLabels[DefaultActionCatalog.RandomAnomalySectionId],
             "random anomaly option is localized");
         var anomalyDistance = anomaly.ParameterDefinitions.Single(x => x.Key == "distance_meters");
-        Equal("Радиус спавна, м", anomalyDistance.DisplayName, "anomaly radius label");
+        Equal("Радиус появления, м", anomalyDistance.DisplayName, "anomaly radius label");
         Equal(0m, anomalyDistance.Minimum, "anomaly distance minimum");
         Equal(100m, anomalyDistance.Maximum, "anomaly distance maximum");
         Equal("7", anomaly.Parameters["distance_meters"], "anomaly distance default");

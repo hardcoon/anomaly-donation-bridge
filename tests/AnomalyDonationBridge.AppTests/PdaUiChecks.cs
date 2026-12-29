@@ -165,10 +165,20 @@ internal static class PdaUiChecks
             var bridgeUpdate = Find<Button>(root).Single(button => button.Name == "HeaderBridgeUpdateButton");
             Check(bridgeUpdate.Visibility == Visibility.Collapsed, "Header update button occupies space without an update.");
             fixture.ShowBridgeUpdate = true;
-            foreach (var width in new[] { 972d, 1328d, 1868d })
+            foreach (var width in new[] { 972d, 1328d, 1488d, 1868d })
             {
                 Layout(root, width, 782);
                 var origin = bridgeUpdate.TranslatePoint(new Point(), root);
+                var cardsTop = Find<Grid>(root).Single(grid => grid.Name == "SectionStatusPanel" && IsEffectivelyVisible(grid)).TranslatePoint(new Point(), root).Y;
+                var bottomGap = cardsTop - (origin.Y + bridgeUpdate.ActualHeight);
+                Check(bridgeUpdate.ActualHeight >= 36 && origin.Y >= 10 && Math.Abs(origin.Y - bottomGap) <= 2,
+                    $"Uneven update button spacing at {width}: above={origin.Y}, below={bottomGap}.");
+                Console.WriteLine($"Update button at {width}: above={origin.Y}, below={bottomGap}, height={bridgeUpdate.ActualHeight}.");
+                Check(bridgeUpdate.Cursor == Cursors.Hand && bridgeUpdate.ForceCursor &&
+                    bridgeUpdate.Background == bridgeUpdate.FindResource("TriggerChipBrush") &&
+                    bridgeUpdate.Foreground == bridgeUpdate.FindResource("AccentForegroundBrush") &&
+                    bridgeUpdate.BorderThickness == new Thickness(0),
+                    "The update button should use the selected tab colors without a border and keep the hand cursor.");
                 Check(IsEffectivelyVisible(bridgeUpdate) && Math.Abs(origin.X + bridgeUpdate.ActualWidth / 2 - root.ActualWidth / 2) < 1,
                     $"Header update button is not centred at width {width}: x={origin.X}, button={bridgeUpdate.ActualWidth}, root={root.ActualWidth}, visible={IsEffectivelyVisible(bridgeUpdate)}");
                 var profiles = Find<Button>(root).Single(button => Equals(button.Content, "Профили"));
@@ -184,6 +194,7 @@ internal static class PdaUiChecks
             if (updatedUiOnly)
             {
                 CheckBurerEditor(window, outputDirectory);
+                CheckUpdateButtonInput(window, fixture, bridgeUpdate);
                 var bindingErrors = trace.ToString();
                 Check(string.IsNullOrEmpty(bindingErrors), "Binding errors in updated UI: " + bindingErrors);
                 Console.WriteLine("Header update visibility/centering and two-row burer editor rendering passed (disconnected).");
@@ -509,7 +520,7 @@ internal static class PdaUiChecks
             Layout(root, 1868, 922);
             fixture.PresetBrowser.SelectCategory("npc_mutants");
             Layout(root, 1868, 922);
-            Check(Find<ActionCardPanel>(root).Single().Children.Count == 6, "NPC/mutant filter did not show the expected templates.");
+            Check(Find<ActionCardPanel>(root).Single().Children.Count == 5, "Combined NPC and mutant filter did not show the expected templates.");
             Save(root, Path.Combine(outputDirectory, "pda-npc-category.png"));
             fixture.PresetBrowser.SelectCategory("simulation");
             Layout(root, 1868, 922);
@@ -623,6 +634,141 @@ internal static class PdaUiChecks
         }
     }
 
+    public static int RunWarfareEditors(string output)
+    {
+        Directory.CreateDirectory(output);
+        var app = new AnomalyDonationBridge.App.App(startRuntime: false);
+        app.InitializeComponent();
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        ThemeManager.Apply(false);
+        var trace = new StringWriter();
+        PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(trace));
+        PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+        var runtime = new BridgeRuntime(new AppPaths(Path.Combine(output, "isolated-data")));
+        var main = new MainWindow(new MainViewModel(runtime), runtime);
+        var template = (DataTemplate)main.FindResource("ActionEditorTemplate");
+        var effects = Path.Combine(AppContext.BaseDirectory, "effects");
+        var presets = new FilePresetLoader(effects).Load(effects).Presets.Where(p =>
+            p.CategoryId == "warfare" || p.HandlerId is DiplomacyReset.HandlerId or "hardcoon.adb.great_emission").ToList();
+        Check(presets.Count == 13, "Missing Warfare or Simulation presets.");
+        foreach (var preset in presets)
+        foreach (var width in new[] { 980d, 760d })
+        {
+            var model = new ActionEditorViewModel(new(preset), _ => Task.CompletedTask, () => Task.FromResult("OK"));
+            var dialog = new ActionEditorWindow(model, template)
+            {
+                Width = width, Left = -32000, Top = -32000, WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false, Opacity = 0
+            };
+            var root = (FrameworkElement)dialog.Content;
+            var id = preset.HandlerId.Replace("hardcoon.adb.", "");
+            void Render(string suffix = "")
+            {
+                dialog.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                dialog.UpdateLayout();
+                var name = $"{id}-{width}{suffix}";
+                Save(root, Path.Combine(output, name + ".png"));
+                CheckHorizontalBounds(root);
+                var inputs = Find<Control>(root).Where(c => (c is Button or CheckBox or ComboBox or TextBox) &&
+                    c.DataContext is ParameterValueViewModel or MultiChoiceOptionViewModel && IsEffectivelyVisible(c)).ToArray();
+                Rect Bounds(Control c) => c.TransformToAncestor(root).TransformBounds(new Rect(c.RenderSize));
+                for (var i = 0; i < inputs.Length; ++i)
+                {
+                    var r = Bounds(inputs[i]);
+                    Check(!r.IsEmpty && r.Width > 0 && r.Height > 0 && r.Left >= 0 && r.Right <= root.ActualWidth + 1,
+                        $"{name}: clipped {inputs[i]} at {r}.");
+                    foreach (var other in inputs.Skip(i + 1))
+                    {
+                        var overlap = Rect.Intersect(r, Bounds(other));
+                        Check(overlap.Width <= 0 || overlap.Height <= 0, $"{name}: {inputs[i]} overlaps {other} at {overlap}.");
+                    }
+                }
+                var modes = inputs.OfType<ComboBox>().Where(c => c.DataContext is ParameterValueViewModel
+                    { Definition.Key: "faction_mode" }).ToList();
+                Check(model.Draft.ParameterSummaryItems.Count == model.Draft.RegularParameters.Count() + modes.Count,
+                    $"{name}: the card summary includes hidden fields.");
+                var actions = inputs.OfType<Button>().ToArray();
+                var lists = model.Draft.RegularParameters.Where(p => p.IsFactionList).ToArray();
+                Check(actions.Length == lists.Length * 2, $"{name}: missing faction commands.");
+                Check(modes.Count == (lists.Length == 0 ? 0 : 1), $"{name}: expected one selector per action with factions.");
+                if (modes.Count == 1)
+                {
+                    var mode = modes.Single();
+                    var field = (ParameterValueViewModel)mode.DataContext;
+                    var original = field.Value;
+                    var other = original == "random" ? "all" : "random";
+                    Check(Equals(mode.SelectedValue, original), $"{name}: mode was not loaded.");
+                    mode.SetCurrentValue(Selector.SelectedValueProperty, other);
+                    Check(field.Value == other, $"{name}: mode change ignored.");
+                    mode.SetCurrentValue(Selector.SelectedValueProperty, original);
+                }
+                foreach (var list in lists)
+                {
+                    var boxes = inputs.OfType<CheckBox>().Where(c => c.DataContext is MultiChoiceOptionViewModel option &&
+                        list.MultiChoiceOptions.Contains(option)).ToArray();
+                    Check(boxes.Length == list.MultiChoiceOptions.Count, $"{name}: missing factions.");
+                    var columns = boxes.Count(c => Math.Abs(Bounds(c).Top - Bounds(boxes[0]).Top) < 1);
+                    Check(columns == (width == 980 ? 4 : 3), $"{name}: unexpected column count {columns}.");
+                    Button Command(string text) => actions.Single(b => b.DataContext == list && Equals(b.Content, text));
+                    Click(Command("Снять все отметки"));
+                    dialog.UpdateLayout();
+                    Check(boxes.All(c => c.IsChecked == false), $"{name}: clear factions failed.");
+                    Click(Command("Выделить всё"));
+                    dialog.UpdateLayout();
+                    Check(boxes.All(c => c.IsChecked == true), $"{name}: select factions failed.");
+                }
+                Console.WriteLine($"{name}: {inputs.Length} controls, {lists.Length} faction pickers.");
+            }
+            dialog.Show();
+            try
+            {
+                Render();
+                void Set(string key, string value) => model.Draft.Parameters.Single(p => p.Definition.Key == key).Value = value;
+                switch (id)
+                {
+                    case "wf_defect": Set("destination", "chosen"); Set("units", "percent"); Render("-chosen-percent"); break;
+                    case "wf_loss":
+                    case "wf_loss_self":
+                        Set("garrison", "true");
+                        Render("-garrison");
+                        Check(model.Draft.Parameters.Single(p => p.Definition.Key == "places").DisplayValue == "выбрано 3 из 3",
+                            "The garrison summary should exclude patrols and travelling squads.");
+                        break;
+                    case "wf_strategy": Set("mode", "restore"); Render("-restore"); break;
+                }
+            }
+            finally { dialog.Close(); }
+        }
+        var library = new Fixture();
+        library.Presets.Clear();
+        foreach (var preset in presets) library.Presets.Add(new ActionViewModel(preset, isPreset: true));
+        main.DataContext = library;
+        var browser = (FrameworkElement)main.Content;
+        Layout(browser, 1488, 970);
+        Find<TabControl>(browser).First().SelectedIndex = 2;
+        foreach (var compact in new[] { false, true })
+        {
+            library.PresetBrowser.CompactMode = compact;
+            library.PresetBrowser.Columns = 3;
+            Layout(browser, 1488, compact ? 970 : 1400);
+            var cards = Find<ItemsControl>(browser).Single(c => c.Name == "PresetsList");
+            Check(cards.Items.Count == presets.Count, "Missing cards in the template browser.");
+            for (var index = 0; index < cards.Items.Count; ++index)
+            {
+                var card = (FrameworkElement)cards.ItemContainerGenerator.ContainerFromIndex(index);
+                CheckHorizontalBounds(card);
+                var buttons = Find<Button>(card).Where(IsEffectivelyVisible).ToArray();
+                Check(buttons.Any(b => Equals(b.Content, "Настроить")) && buttons.Any(b => Equals(b.Content, "Тест")),
+                    "Missing actions on a template card.");
+            }
+            Save(browser, Path.Combine(output, compact ? "cards-list.png" : "cards-grid.png"));
+        }
+        Check(trace.ToString().Length == 0, "Editor binding errors: " + trace);
+        runtime.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        Console.WriteLine("PASS 13 Warfare and Simulation editors at 980 and 760, including conditional fields.");
+        return 0;
+    }
+
     private static void CheckBurerEditor(MainWindow window, string outputDirectory)
     {
         var source = Path.Combine(AppContext.BaseDirectory, "effects", "gamedata", "scripts",
@@ -699,6 +845,47 @@ internal static class PdaUiChecks
     {
         Check(button.Command is not null && button.Command.CanExecute(button.CommandParameter), "Command is unavailable.");
         button.Command!.Execute(button.CommandParameter);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    private static void CheckUpdateButtonInput(MainWindow window, Fixture fixture, Button button)
+    {
+        fixture.ShowBridgeUpdate = true;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.ShowInTaskbar = window.ShowActivated = false;
+        window.Opacity = 0;
+        window.Left = window.Top = -4000;
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+            var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            static nint Pack(Point p) => ((int)Math.Round(p.Y) << 16) | ((int)Math.Round(p.X) & 0xFFFF);
+            var blank = button.PointToScreen(new Point(-32, button.ActualHeight / 2));
+            Check(SendMessage(handle, 0x0084, 0, Pack(blank)) == 2, "Empty title area must remain draggable.");
+            foreach (var y in new[] { 1d, button.ActualHeight / 2, button.ActualHeight - 1 })
+            {
+                var point = new Point(button.ActualWidth / 2, y);
+                var screen = button.PointToScreen(point);
+                var client = button.TranslatePoint(point, window);
+                var hit = window.InputHitTest(client) as UIElement;
+                var area = SendMessage(handle, 0x0084, 0, Pack(screen));
+                var query = new QueryCursorEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                    { RoutedEvent = Mouse.QueryCursorEvent };
+                hit?.RaiseEvent(query);
+                Console.WriteLine($"Update input y={y}, target={hit?.GetType().Name}, area={area}, cursor={query.Cursor}");
+                Check(area == 1 && hit != null && (hit == button || button.IsAncestorOf(hit)) && query.Cursor == Cursors.Hand,
+                    "The update button must receive pointer events across its full height, including inside the title bar.");
+            }
+            var centre = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            fixture.ShowBridgeUpdate = false;
+            window.UpdateLayout();
+            Check(SendMessage(handle, 0x0084, 0, Pack(centre)) == 2, "Hidden button still covers the title bar.");
+        }
+        finally { window.Close(); }
     }
 
     private static void Layout(FrameworkElement root, double width, double height)
@@ -828,7 +1015,7 @@ internal static class PdaUiChecks
             PresetBrowser = new ActionBrowserViewModel(Presets);
             var historyTime = new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero);
             foreach (var status in Enum.GetValues<DispatchState>())
-                History.Add(new EventHistoryEntry { DonationCreatedAt = historyTime, Donor = "Локальный тест", Amount = 100, Currency = "RUB", ActionName = "Случайный сквад NPC", State = status, Detail = "Пример статуса: " + FriendlyValueConverter.Display(status) });
+                History.Add(new EventHistoryEntry { DonationCreatedAt = historyTime, Donor = "Локальный тест", Amount = 100, Currency = "RUB", ActionName = "Случайный отряд NPC", State = status, Detail = "Пример статуса: " + FriendlyValueConverter.Display(status) });
             EditTriggerCommand = new RelayCommand(parameter => { var trigger = (TriggerRuleViewModel)parameter!; trigger.Model.Amount = 177; trigger.Refresh(); });
             DeleteTriggerCommand = new RelayCommand(parameter => { var trigger = (TriggerRuleViewModel)parameter!; trigger.Owner.RemoveTrigger(trigger); });
             AddTriggerCommand = new RelayCommand(parameter => ((ActionViewModel)parameter!).AddTrigger(new TriggerRule { Amount = 2, Currency = "EUR" }));

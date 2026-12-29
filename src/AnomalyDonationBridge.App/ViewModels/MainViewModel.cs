@@ -712,6 +712,7 @@ public sealed partial class MainViewModel : ObservableObject
     }, source.HandlerId switch
     {
         ActorBoostRecovery.HandlerId => () => _runtime.ResetActorBoostAsync(),
+        DiplomacyReset.HandlerId => () => _runtime.ResetDiplomacyAsync(),
         ObjectRainCleanup.HandlerId => () => _runtime.CleanupObjectRainAsync(),
         _ => null
     }, link => _runtime.OpenTemplateSource(source.HandlerId, link), _runtime.Settings.Actions);

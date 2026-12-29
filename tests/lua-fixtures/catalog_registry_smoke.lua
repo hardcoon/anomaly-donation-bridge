@@ -204,6 +204,18 @@ sections.sim_default_bandit_novice = {
 	character_profile = "sim_default_bandit_novice", community = "bandit",
 	["$spawn"] = "\"respawn\\sim_default_bandit_novice\""
 }
+sections.sim_default_ecolog_5 = {
+	class = "AI_STL_S", character_profile = "sim_default_ecolog_5", community = "ecolog",
+	spec_rank = "veteran", ["$spawn"] = "respawn\\sim_default_ecolog_5"
+}
+sections.ecolog_sim_squad_veteran = {
+	class = "ON_OFF_S", faction = "ecolog", common = true,
+	npc_random = "sim_default_ecolog_5", npc_in_squad = "1, 3"
+}
+sections.sim_default_bandit_5 = {
+	class = "AI_STL_S", character_profile = "sim_default_bandit_5", community = "bandit",
+	spec_rank = "veteran", ["$spawn"] = "respawn\\sim_default_bandit_5"
+}
 sections.sim_default_army_trader = {
 	name = "st_army_trader", class = "AI_STL_S",
 	character_profile = "sim_default_military_2", community = "army",
@@ -301,6 +313,11 @@ ini.r_bool = saved_r_bool
 local entries = {}
 for _, entry in ipairs(snapshot.entries) do entries[entry.section_id] = entry end
 assert(entries.stock_item and entries.stock_item.available)
+assert(catalog.is_available("ecolog_sim_squad_veteran", "stalker_squad"))
+assert(not catalog.is_available("sim_default_bandit_5", "npc"))
+sections.sim_default_ecolog_5.character_profile = "sim_default_ecolog_5_quest"
+assert(not catalog.is_available("ecolog_sim_squad_veteran", "stalker_squad"))
+sections.sim_default_ecolog_5.character_profile = "sim_default_ecolog_5"
 assert(entries.stock_item.category == "unclassified")
 assert(entries.stock_item.display_name == "Привет")
 assert(protocol.percent_encode(entries.stock_item.display_name) ==

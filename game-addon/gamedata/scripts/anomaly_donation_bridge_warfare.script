@@ -1,0 +1,361 @@
+-- Shared service for independent ADB_PRESET_V1 files. Never store userdata in ALife.
+local KEY="adb_warfare_v1"
+-- PDA wording. The same side may be the subject, owner, recipient or party to a treaty.
+local names={
+    stalker={nom="Одиночки",gen="одиночек",dat="одиночкам",ins="одиночками",plural=true},
+    bandit={nom="Бандиты",gen="бандитов",dat="бандитам",ins="бандитами",plural=true},
+    army={nom="Военные",gen="военных",dat="военным",ins="военными",plural=true},
+    killer={nom="Наёмники",gen="наёмников",dat="наёмникам",ins="наёмниками",plural=true},
+    ecolog={nom="Экологи",gen="экологов",dat="экологам",ins="экологами",plural=true},
+    renegade={nom="Ренегаты",gen="ренегатов",dat="ренегатам",ins="ренегатами",plural=true},
+    zombied={nom="Зомбированные",gen="зомбированных",dat="зомбированным",ins="зомбированными",plural=true},
+    dolg={nom="«Долг»",gen="«Долга»",dat="«Долгу»",ins="«Долгом»"},
+    freedom={nom="«Свобода»",gen="«Свободы»",dat="«Свободе»",ins="«Свободой»",ending="а"},
+    csky={nom="«Чистое небо»",gen="«Чистого неба»",dat="«Чистому небу»",ins="«Чистым небом»",ending="о"},
+    monolith={nom="«Монолит»",gen="«Монолита»",dat="«Монолиту»",ins="«Монолитом»"},
+    greh={nom="«Грех»",gen="«Греха»",dat="«Греху»",ins="«Грехом»"},
+    isg={nom="ИИГ",ending="а"}
+}
+local registered,hooks={},false
+local function state(create)
+    local data=alife_storage_manager and alife_storage_manager.get_state()
+    if not data or USE_MARSHAL==false then return end
+    if not data[KEY] and create then
+        data[KEY]={blocked={},strategies={},contracts={},switches={},messages={},seen={},history={}}
+    end
+    return data[KEY]
+end
+local function war() return type(IsWarfare)=="function" and IsWarfare() and true or false end
+local function ready()
+    return war() and warfare and warfare.initialized and warfare.registered_squads and
+        warfare_options and warfare_options.options and warfare_options.options.factions and
+        warfare_factions and warfare_factions.faction_information and smart_terrain_warfare and
+        sim_squad_warfare and warfare.actor_faction and SIMBOARD and SIMBOARD.smarts_by_names
+end
+local function one(t) if #t>0 then return t[math.random(#t)] end end
+local function shuffle(t)
+    for i=#t,2,-1 do local j=math.random(i);t[i],t[j]=t[j],t[i] end
+    return t
+end
+local function contains(t,v)
+    for _,x in ipairs(t) do if v==x then return true end end
+    return false
+end
+local function sides(s,pool)
+    local t={}
+    for _,f in ipairs(pool or warfare_factions.factions) do
+        local opt=warfare_options.options.factions[f]
+        if names[f] and opt and opt.participate_in_warfare and not s.blocked[f] and warfare.registered_squads[f] then
+            t[#t+1]=f
+        end
+    end
+    return t
+end
+local function actor_side()
+    return (get_actor_true_community and get_actor_true_community()) or warfare.actor_faction
+end
+local function title(f,case)
+    local side=names[f]
+    return side and (side[case] or side.nom) or tostring(f)
+end
+local function point(sm)
+    local id="st_"..sm:name().."_name"
+    local label=game.translate_string(id)
+    return label and label~=id and anomaly_donation_bridge_common.game_text_utf8(label) or sm:name()
+end
+local function say(msg)
+    if db and db.actor and news_manager and news_manager.send_tip then
+        local text=anomaly_donation_bridge_common.game_text_cp1251_lossy(msg)
+        if text then pcall(news_manager.send_tip,db.actor,text,nil,nil,7000) end
+    end
+end
+local function notice(s,key,text)
+    if not key then say(text);return end
+    local m=s.messages[key] or {lines={}}
+    s.messages[key]=m
+    m.lines[#m.lines+1]=text
+    m.delay=10
+end
+local function flush(s)
+    for key,m in pairs(s.messages) do
+        local runtime=anomaly_donation_bridge_runtime
+        local pending=runtime and runtime.batch_pending and runtime.batch_pending(key)
+        if not (pending or s.job and s.job.key==key or s.surge and s.surge.key==key) then
+            m.delay=m.delay-1
+            if m.delay<=0 then
+                s.messages[key]=nil
+                say(table.concat(m.lines,"\n"))
+                break
+            end
+        end
+    end
+end
+
+-- Keep calendar fields, not time_global() or an OS clock. diffSec accounts for sleep and travel.
+local function remaining(timer)
+    return timer.seconds-game.get_game_time():diffSec(utils_data.CTime_from_table(timer.start))
+end
+local function duration(hours,previous)
+    local extra=previous and math.max(0,remaining(previous)) or 0
+    return {start=utils_data.CTime_to_table(game.get_game_time()),seconds=3600*hours+extra}
+end
+local function deadline(timer)
+    local t=timer.start
+    local minutes=t.h*60+t.m+math.floor((timer.seconds+t.s)/60)
+    local y,m,d=t.Y,t.M,t.D+math.floor(minutes/1440)
+    local days={31,28,31,30,31,30,31,31,30,31,30,31}
+    while true do
+        local leap=m==2 and y%4==0 and (y%100~=0 or y%400==0)
+        local limit=days[m]+(leap and 1 or 0)
+        if d<=limit then break end
+        d=d-limit;m=m+1
+        if m==13 then m=1;y=y+1 end
+    end
+    return string.format("%02d.%02d.%04d в %02d:%02d",d,m,y,math.floor(minutes/60)%24,minutes%60)
+end
+local api={state=state,war=war,ready=ready,one=one,shuffle=shuffle,contains=contains,sides=sides,
+    actor=actor_side,title=title,point=point,notice=notice,say=say,names=names,
+    remaining=remaining,duration=duration,deadline=deadline}
+local function options(schema,params)
+    local p={}
+    for k in pairs(params) do if not schema[k] then return end end
+    for k,def in pairs(schema) do
+        local raw=params[k] or def[1]
+        if type(raw)~="string" then return end
+        if type(def[2])=="number" then
+            local value=tonumber(raw)
+            if not value or value%1~=0 or value<def[2] or value>def[3] then return end
+            p[k]=value
+        else
+            local selected,seen={},{}
+            for v in (raw..","):gmatch("(.-),") do
+                if v=="" or seen[v] or not (","..def[2]..","):find(","..v..",",1,true) then return end
+                selected[#selected+1]=v;seen[v]=true
+            end
+            if #selected<def[3] or def[3]==0 and #selected~=1 then return end
+            p[k]=def[3]>0 and selected or selected[1]
+        end
+    end
+    return p
+end
+local function reset(ctx,p)
+    local id=ctx.command and ctx.command.donation_id or ""
+    local token=id:match("^manual:diplomacy%-reset:(%x+)$")
+    return token and #token==32 and p.reset_diplomacy=="true" and next(p)=="reset_diplomacy" and next(p,"reset_diplomacy")==nil or false
+end
+local function remember(s,id)
+    if not id then return end
+    s.seen[id]=true
+    s.history[#s.history+1]=id
+    if #s.history>256 then s.seen[table.remove(s.history,1)]=nil end
+end
+local function emission_can(context, params)
+	if next(params) ~= nil then return false, "rejected", "parameter_not_supported" end
+	if surge_manager == nil or type(surge_manager.start_surge) ~= "function" or
+		type(surge_manager.is_started) ~= "function" or
+		type(surge_manager.get_surge_manager) ~= "function" then
+		return false, "rejected", "surge_manager_unavailable"
+	end
+	local manager_ok, manager = pcall(surge_manager.get_surge_manager)
+	if not manager_ok or manager == nil or type(manager.started) ~= "boolean" or
+		type(manager.condlist) ~= "table" then
+		return false, "deferred", "surge_manager_not_ready"
+	end
+	if manager._state_loaded ~= nil and manager._state_loaded ~= true then
+		return false, "deferred", "surge_manager_state_loading"
+	end
+	local ok, started = pcall(surge_manager.is_started)
+	if not ok then return false, "deferred", "surge_state_unavailable" end
+	if started then return false, "rejected", "surge_already_active" end
+	local level_ok, level_name = pcall(function() return level.name() end)
+	if not level_ok or level_name == nil then return false, "deferred", "level_unavailable" end
+	if level_weathers == nil or type(level_weathers.valid_levels) ~= "table" then
+		return false, "rejected", "stock_weather_registry_unavailable"
+	end
+	if level_weathers.valid_levels[level_name] ~= true then
+		return false, "rejected", "surge_level_unsupported"
+	end
+	if ui_options == nil or type(ui_options.get) ~= "function" then
+		return false, "rejected", "emission_option_api_unavailable"
+	end
+	local option_ok, emission_enabled = pcall(ui_options.get, "alife/event/emission_state")
+	if not option_ok then return false, "deferred", "emission_option_unavailable" end
+	if emission_enabled ~= true then return false, "rejected", "emissions_disabled" end
+	if level_name == "l13_generators" or level_name == "l11_hospital" then
+		return false, "rejected", "surge_level_unsupported"
+	end
+	if type(has_alife_info) ~= "function" then
+		return false, "rejected", "alife_info_api_unavailable"
+	end
+	local arena_ok, arena_active = pcall(has_alife_info, "bar_arena_fight")
+	if not arena_ok then return false, "deferred", "arena_state_unavailable" end
+	if arena_active == true then return false, "rejected", "surge_blocked_by_arena" end
+	if xr_logic == nil or type(xr_logic.pick_section_from_condlist) ~= "function" then
+		return false, "deferred", "surge_conditions_unavailable"
+	end
+	local condition_ok, condition = pcall(function()
+		return xr_logic.pick_section_from_condlist(
+			context.actor, nil, manager.condlist)
+	end)
+	if not condition_ok then return false, "deferred", "surge_conditions_unavailable" end
+	if condition ~= "true" then return false, "rejected", "surge_conditions_blocked" end
+	if type(manager.get_nearest_cover) == "function" then
+		local cover_ok, cover_id = pcall(function() return manager:get_nearest_cover() end)
+		local dynamic_cover = false
+		if lz_nm_surge_cover ~= nil and type(lz_nm_surge_cover.is_supported_level) == "function" then
+			local dynamic_ok, supported = pcall(lz_nm_surge_cover.is_supported_level)
+			dynamic_cover = dynamic_ok and supported == true
+		end
+		if not cover_ok then return false, "deferred", "surge_cover_check_failed" end
+		if cover_id == nil and not dynamic_cover then return false, "rejected", "surge_cover_unavailable" end
+	end
+	context.options = { surge_manager = manager, level_name = level_name }
+	return true
+end
+
+local function emission_execute(context)
+	if context.options.surge_manager.started then return "rejected", "surge_already_active" end
+	local level_ok, level_name = pcall(function() return level.name() end)
+	if not level_ok or level_name ~= context.options.level_name then
+		return "rejected", "level_changed_before_surge"
+	end
+	local ok = pcall(surge_manager.start_surge)
+	if not ok then return "uncertain", "surge_start_result_unknown" end
+	local state_ok, started = pcall(surge_manager.is_started)
+	if not state_ok then return "uncertain", "surge_start_result_unknown" end
+	if not started or context.options.surge_manager.started ~= true then
+		return "rejected", "surge_start_blocked"
+	end
+	return "executed", "surge_started"
+end
+
+
+local function check(id,schema,ctx,params)
+    if not db or not db.actor or not SIMBOARD or not SIMBOARD.squads or not game_relations then
+        return false,"deferred","warfare_simulation_loading"
+    end
+    if id:sub(1,3)=="wf_" and not war() then return false,"rejected","warfare_mode_required" end
+    if war() and not ready() then return false,"deferred","warfare_initializing" end
+    local s=state(true)
+    if not s then return false,"rejected","warfare_storage_unavailable" end
+    local c=ctx.command or {}
+    ctx.wf_id=id
+    ctx.wf_key=c.donation_id or c.command_id
+    if c.command_id and s.seen[c.command_id] then ctx.duplicate=true;return true end
+    if id=="shuffle_relations" and reset(ctx,params) then
+        if not s.initial then return false,"rejected","diplomacy_no_snapshot" end
+        ctx.reset=true;return true
+    end
+    local p=options(schema,params)
+    if not p then return false,"rejected","warfare_parameters_invalid" end
+    ctx.wf_params=p
+    if id=="shuffle_relations" or id=="wf_contract" then return anomaly_donation_bridge_warfare_politics.check(api,s,ctx) end
+    if id=="great_emission" then
+        if s.surge then return false,"deferred","emission_pending" end
+        local yes,status,reason=emission_can(ctx,{})
+        if not yes then
+            if reason=="surge_already_active" or reason=="surge_level_unsupported" or reason=="surge_blocked_by_arena" or
+                reason=="surge_conditions_blocked" or reason=="surge_cover_unavailable" then status="deferred" end
+            return false,status,reason
+        end
+        return true
+    end
+    if s.job then return false,"deferred","warfare_operation_pending" end
+    if not (SIMBOARD.smarts and warfare.ignore and warfare_factions.factions and
+        smart_terrain_warfare.process_targets and smart_terrain_warfare.check_owner and
+        smart_terrain_warfare.invasions and smart_terrain_warfare.random_patrols and
+        smart_terrain_warfare.patrol_squads and smart_terrain_warfare.smart_owners and
+        sim_squad_warfare.set_target and sim_squad_warfare.remove_squad and
+        warfare_factions.update_faction) then return false,"rejected","warfare_api_unavailable" end
+    return anomaly_donation_bridge_warfare_world.check(api,s,ctx)
+end
+local function execute(ctx)
+    local s=state()
+    if ctx.duplicate then return "executed","warfare_already_applied" end
+    if not s then return "deferred","warfare_storage_loading" end
+    local id=ctx.wf_id
+    local status,reason
+    if id=="shuffle_relations" or id=="wf_contract" then
+        status,reason=anomaly_donation_bridge_warfare_politics.execute(api,s,ctx)
+    elseif id=="great_emission" then
+        status,reason=emission_execute(ctx)
+        if status=="executed" then
+            s.surge={key=ctx.wf_key,percent=ctx.wf_params.percent,phase="started"}
+        end
+    else
+        status,reason=anomaly_donation_bridge_warfare_world.execute(api,s,ctx)
+    end
+    if status=="executed" then remember(s,ctx.command and ctx.command.command_id) end
+    return status,reason
+end
+
+local function interaction(kind,_,name)
+    if kind~="anomalies" or name~="emission_end" then return end
+    local s=state()
+    if s and s.surge and s.surge.phase=="started" then
+        -- Vanilla skip_surge sends the same event, but clears started before it.
+        if not surge_manager.is_started() then
+            notice(s,s.surge.key,"Выброс пропущен.")
+            s.surge=nil
+            return
+        end
+        local stats=game_statistics and game_statistics.actor_statistics
+        if war() and stats and stats.emissions then s.purge=stats.emissions.count end
+        s.surge.phase="ended"
+        s.surge.delay=45
+    end
+end
+local loaded,world_tick
+local function on_load()
+    loaded=nil;world_tick=nil
+    anomaly_donation_bridge_warfare_world.invalidate()
+end
+local function update(now)
+    local s=state()
+    if not s or not db or not db.actor or not SIMBOARD or not SIMBOARD.squads or not db.actor:alive() then return end
+    if war() and not ready() then return end
+    if s~=loaded then
+        anomaly_donation_bridge_warfare_politics.restore(api,s)
+        if war() then anomaly_donation_bridge_warfare_world.restore(api,s) end
+        loaded=s
+    end
+    if not world_tick or now>=world_tick then
+        anomaly_donation_bridge_warfare_politics.tick(api,s)
+        if war() then anomaly_donation_bridge_warfare_world.tick(api,s) end
+        world_tick=now+1000
+    end
+    if s.surge then
+        if s.surge.phase=="started" and not surge_manager.is_started() then
+            -- An interrupted or skipped surge must not affect a later unrelated one.
+            notice(s,s.surge.key,"Выброс прерван.")
+            s.surge=nil
+        elseif s.surge.phase=="ended" then
+            if s.surge.delay>0 then s.surge.delay=s.surge.delay-1
+            elseif not s.job then anomaly_donation_bridge_warfare_world.casualties(api,s) end
+        end
+    end
+    if s.job then anomaly_donation_bridge_warfare_world.step(api,s) end
+    flush(s)
+end
+function register_action(id,schema)
+    if registered[id] then return end
+    local descriptor={
+        has_warfare_summary=true,
+        is_diplomacy_reset=id=="shuffle_relations" and reset or nil,
+        can_execute=function(ctx,p) return check(id,schema,ctx,p) end,
+        execute=execute
+    }
+    if not hooks then
+        descriptor.update=update
+        descriptor.on_game_load=on_load
+        descriptor.on_level_changing=on_load
+    end
+    local ok,reason=anomaly_donation_bridge_registry.register("hardcoon.adb."..id,descriptor)
+    if not ok then printf("[ADB Warfare] %s: %s",id,tostring(reason));return end
+    registered[id]=true
+    if not hooks then
+        RegisterScriptCallback("actor_on_interaction",interaction)
+        anomaly_donation_bridge_warfare_world.install(api)
+        hooks=true
+    end
+end

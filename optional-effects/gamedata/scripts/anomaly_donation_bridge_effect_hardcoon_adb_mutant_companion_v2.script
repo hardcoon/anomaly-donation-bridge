@@ -4,7 +4,7 @@
   "handlerId": "hardcoon.adb.mutant_companion_v2",
   "displayName": "Напарник-мутант V2",
   "description": "Мутант с именем донатера и меню команд: следование, ожидание, отдых и режимы боя. Пассивные ауры и топот отключены, штатные атаки сохранены.\n\nУстановка: обновить аддон → запустить игру и обновить каталог → закрыть игру и повторно обновить аддон → запустить игру заново.\n\nПодготовка нужна один раз и после изменения сборки. Сейвы требуют установленный аддон V2.",
-  "category": "npc_mutants",
+  "category": "companions",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"mutant_sections","displayName":"Допустимые мутанты","kind":"MultiChoice","catalogKind":"Mutant","minimumSelections":1,"defaultValue":""},

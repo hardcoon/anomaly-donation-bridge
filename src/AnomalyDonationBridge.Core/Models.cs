@@ -862,7 +862,7 @@ public static class DefaultActionCatalog
             Id = "add_radiation",
             HandlerId = "add_radiation",
             DisplayName = "Добавить радиацию",
-            Description = "Изменяет уровень радиационного заражения актёра.",
+            Description = "Меняет уровень радиации у героя.",
             ScriptRelativePath = ActorActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -895,7 +895,7 @@ public static class DefaultActionCatalog
             Id = "block_inventory",
             HandlerId = "block_inventory",
             DisplayName = "Заблокировать инвентарь",
-            Description = "Штатным callback Anomaly запрещает открывать обычный инвентарь на выбранное время. Торговля, ремонт и обыск не блокируются.",
+            Description = "На выбранное время запрещает открывать инвентарь. Торговать, ремонтировать вещи и обыскивать тела по-прежнему можно.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_block_inventory.script",
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -912,7 +912,7 @@ public static class DefaultActionCatalog
             Id = "spawn_mutants",
             HandlerId = "spawn_mutants",
             DisplayName = "Заспавнить мутантов",
-            Description = "Создаёт выбранных мутантов из свежего безопасного каталога установленной игры.",
+            Description = "Рядом с героем появятся мутанты, которых вы выбрали из списка для вашей игры.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -937,7 +937,7 @@ public static class DefaultActionCatalog
             Id = "spawn_npcs",
             HandlerId = "spawn_npcs",
             DisplayName = "Заспавнить NPC",
-            Description = "Создаёт выбранных NPC из свежего безопасного каталога установленной игры.",
+            Description = "Рядом с героем появятся NPC, которых вы выбрали из списка для вашей игры.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -963,8 +963,8 @@ public static class DefaultActionCatalog
         {
             Id = "spawn_npc_squads",
             HandlerId = "spawn_npc_squads",
-            DisplayName = "Спавн отряда NPC (вызывает проблемы)",
-            Description = "Создаёт выбранные полноценные сквады NPC прямо возле персонажа.",
+            DisplayName = "Спавн отряда NPC",
+            Description = "Рядом с героем появятся выбранные отряды NPC.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1018,7 +1018,7 @@ public static class DefaultActionCatalog
             Id = "spawn_mutant_companion",
             HandlerId = "spawn_mutant_companion",
             DisplayName = "Напарник-мутант (legacy)",
-            Description = "Создаёт одного настоящего мутанта без симуляционного отряда. Мутант получает имя донатчика, следует за игроком, помогает в бою и переходит между локациями.",
+            Description = "Мутант получит имя донатчика, будет следовать за вами, помогать в бою и переходить с вами на другие локации.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_spawn_mutant_companion.script",
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1037,9 +1037,9 @@ public static class DefaultActionCatalog
             Id = "spawn_donor_boss",
             HandlerId = "spawn_donor_boss",
             DisplayName = "Донат-босс",
-            Description = "Создаёт на текущей локации одиночного NPC с именем донатчика. NPC принадлежит штатной враждебной группировке арены и преследует игрока.",
+            Description = "На вашей локации появится противник с именем донатчика. Он будет преследовать героя.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_spawn_donor_boss.script",
-            CategoryId = "npc_mutants",
+            CategoryId = "npc",
             CooldownSeconds = 3,
             ParameterDefinitions =
             [
@@ -1065,7 +1065,7 @@ public static class DefaultActionCatalog
             Id = "change_player_name",
             HandlerId = "change_player_name",
             DisplayName = "Сменить имя героя на имя донатчика",
-            Description = "Штатно меняет имя персонажа на имя донатчика. Новое имя хранится в сохранении игры.",
+            Description = "Герой получит имя донатчика. Оно останется в сохранении.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_change_player_name.script",
             CategoryId = "player_state",
             CooldownSeconds = 3
@@ -1074,8 +1074,8 @@ public static class DefaultActionCatalog
         {
             Id = "spawn_mutant_squads",
             HandlerId = "spawn_mutant_squads",
-            DisplayName = "Спавн отряда мутантов (вызывает проблемы)",
-            Description = "Создаёт выбранные полноценные сквады мутантов прямо возле персонажа.",
+            DisplayName = "Спавн отряда мутантов",
+            Description = "Рядом с героем появятся выбранные отряды мутантов.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1098,8 +1098,8 @@ public static class DefaultActionCatalog
         {
             Id = "spawn_random_hostile_squad",
             HandlerId = "spawn_random_hostile_squad",
-            DisplayName = "Случайный сквад NPC (вызывает проблемы)",
-            Description = "Создаёт настоящий отряд выбранной группировки прямо возле персонажа.",
+            DisplayName = "Случайный отряд NPC",
+            Description = "Рядом с героем появится случайный отряд выбранной группировки.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1123,8 +1123,8 @@ public static class DefaultActionCatalog
         {
             Id = "spawn_random_mutant_pack",
             HandlerId = "spawn_random_mutant_pack",
-            DisplayName = "Случайный сквад мутантов (вызывает проблемы)",
-            Description = "Создаёт один из настоящих отрядов мутантов текущей сборки игры.",
+            DisplayName = "Случайный отряд мутантов",
+            Description = "Рядом с героем появится случайный отряд мутантов из вашей сборки игры.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1148,8 +1148,8 @@ public static class DefaultActionCatalog
         {
             Id = "spawn_random_npcs",
             HandlerId = "spawn_random_npcs",
-            DisplayName = "Случайные NPC (без сквада)",
-            Description = "Выбирает NPC из разрешённых секций и создаёт отдельных персонажей, а не симуляционный отряд.",
+            DisplayName = "Случайные NPC (без отряда)",
+            Description = "Рядом с героем появятся случайные NPC без общего отряда.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1174,8 +1174,8 @@ public static class DefaultActionCatalog
         {
             Id = "spawn_random_mutants",
             HandlerId = "spawn_random_mutants",
-            DisplayName = "Случайные мутанты (без сквада)",
-            Description = "Выбирает мутанта из разрешённых секций и создаёт отдельных существ, а не симуляционный отряд.",
+            DisplayName = "Случайные мутанты (без отряда)",
+            Description = "Рядом с героем появятся случайные мутанты. Каждый будет действовать отдельно.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1275,7 +1275,7 @@ public static class DefaultActionCatalog
             ParameterDefinitions =
             [
                 CatalogChoice("section_id", "Аномалия", CatalogEntryKind.Anomaly),
-                Number("distance_meters", "Радиус спавна, м", ParameterKind.Integer, 0m, 100m, "7"),
+                Number("distance_meters", "Радиус появления, м", ParameterKind.Integer, 0m, 100m, "7"),
                 Number("count", "Количество аномалий", ParameterKind.Integer, 1m, 100m, "6"),
                 Number("lifetime_seconds", "Время жизни, сек.", ParameterKind.Integer, 10m, 60000m, "60")
             ],
@@ -1292,7 +1292,7 @@ public static class DefaultActionCatalog
             Id = "trigger_emission",
             HandlerId = "trigger_emission",
             DisplayName = "Вызвать выброс",
-            Description = "Запускает штатный выброс на текущей локации, если он доступен и ещё не идёт.",
+            Description = "Начнётся обычный выброс, если он возможен на этой локации и ещё не начался.",
             ScriptRelativePath = ActorActionsScript,
             CooldownSeconds = 3
         },
@@ -1301,7 +1301,7 @@ public static class DefaultActionCatalog
             Id = "give_random_stash",
             HandlerId = "give_random_stash",
             DisplayName = "Выдать случайный тайник",
-            Description = "Штатно выдаёт наводку на случайный доступный тайник, наполняет его, ставит метку и сообщает фактическую локацию в КПК.",
+            Description = "В случайном тайнике появятся вещи. В КПК придёт наводка, а на карте появится метка тайника.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_give_random_stash.script",
             CategoryId = "world",
             CooldownSeconds = 3
@@ -1320,7 +1320,7 @@ public static class DefaultActionCatalog
             Id = "sleep_hours",
             HandlerId = "sleep_hours",
             DisplayName = "Заставить персонажа поспать",
-            Description = "Запускает штатное затемнение и пробуждение, сдвигает время и применяет обычные последствия сна.",
+            Description = "Герой заснёт на выбранное число часов. После пробуждения голод и другие показатели изменятся как после обычного сна.",
             ScriptRelativePath = ActorActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1340,7 +1340,7 @@ public static class DefaultActionCatalog
             Id = "change_money",
             HandlerId = "change_money",
             DisplayName = "Изменить деньги",
-            Description = "Положительная сумма добавляет игровые деньги, отрицательная — отнимает.",
+            Description = "Положительная сумма добавит герою денег, отрицательная отнимет.",
             ScriptRelativePath = ActorActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1354,7 +1354,7 @@ public static class DefaultActionCatalog
             Id = "get_drunk",
             HandlerId = "get_drunk",
             DisplayName = "Наложить эффект опьянения",
-            Description = "Включает штатный эффект опьянения на выбранное время без предметов.",
+            Description = "Герой опьянеет на выбранное время. Алкоголь из рюкзака не расходуется.",
             ScriptRelativePath = ActorActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1368,7 +1368,7 @@ public static class DefaultActionCatalog
             Id = "remove_equipment",
             HandlerId = "remove_equipment",
             DisplayName = "Снять экипировку",
-            Description = "Штатно снимает броню, шлем или оба предмета и оставляет их в инвентаре.",
+            Description = "Снимает с героя броню, шлем или оба предмета. Вещи останутся в инвентаре.",
             ScriptRelativePath = InventoryActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1420,7 +1420,7 @@ public static class DefaultActionCatalog
             Id = "drop_random_items",
             HandlerId = "drop_random_items",
             DisplayName = "Выбросить случайный предмет",
-            Description = "Выбрасывает указанное число случайных безопасных предметов из любых типов и стаков; если их меньше — выбрасывает все доступные.",
+            Description = "Герой выбросит из рюкзака несколько случайных предметов. Если подходящих вещей меньше, чем вы указали, он выбросит все подходящие.",
             ScriptRelativePath = InventoryActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1434,7 +1434,7 @@ public static class DefaultActionCatalog
             Id = "actor_boost",
             HandlerId = "actor_boost",
             DisplayName = "Временно изменить параметры героя",
-            Description = "На указанное время увеличивает или уменьшает высоту прыжка, скорость бега и переносимый вес, затем возвращает прежние значения. Эффект хранится только в памяти текущего процесса игры: переживает F9 и переходы, но не возобновляется после выхода или вылета. Конфиги не меняются. Рост скорости ограничен безопасным пределом.",
+            Description = "Временно меняет высоту прыжка, скорость бега и вес, который можно нести. Затем прежние значения вернутся. Эффект продолжится после быстрой загрузки и смены локации, но закончится при выходе из игры. У скорости есть верхний предел.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_actor_boost.script",
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1455,7 +1455,7 @@ public static class DefaultActionCatalog
             Id = "actor_parameters",
             HandlerId = "actor_parameters",
             DisplayName = "Постоянно изменить параметры героя",
-            Description = "Навсегда для текущего сохранения увеличивает или уменьшает высоту прыжка, скорость и переносимый вес. Повторные срабатывания складываются, но рост скорости ограничен безопасным пределом.",
+            Description = "Меняет высоту прыжка, скорость бега и вес, который можно нести. Изменения остаются в сохранении и складываются при каждом повторе. У скорости есть верхний предел.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_actor_parameters.script",
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1475,7 +1475,7 @@ public static class DefaultActionCatalog
             Id = "hide_hud",
             HandlerId = "hide_hud",
             DisplayName = "Временно отключить HUD",
-            Description = "Штатной консольной командой скрывает HUD на выбранное время, затем возвращает прежнее состояние.",
+            Description = "Скрывает интерфейс игры на выбранное время, затем возвращает его прежний вид.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_hide_hud.script",
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1489,7 +1489,7 @@ public static class DefaultActionCatalog
             Id = "teleport_random",
             HandlerId = "teleport_random",
             DisplayName = "Случайный телепорт",
-            Description = "Перемещает персонажа на безопасную вершину текущей локации.",
+            Description = "Переносит героя в случайное безопасное место на текущей локации.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1508,7 +1508,7 @@ public static class DefaultActionCatalog
             Id = "teleport_random_level",
             HandlerId = "teleport_random_level",
             DisplayName = "Телепортация на случайную локацию",
-            Description = "Выбирает одну из отмеченных локаций и точку её игровой AI-сети, затем переносит персонажа как при переходе между локациями.",
+            Description = "Выбирает одну из отмеченных локаций и после загрузки перемещает персонажа в случайную доступную точку по всей карте.",
             ScriptRelativePath = SpawnActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =
@@ -1576,7 +1576,7 @@ public static class DefaultActionCatalog
             DisplayName = "Убить напарников",
             Description = "Убивает выбранное число случайных обычных NPC-напарников. Значение 99 убивает всех; экспериментальные мутанты-напарники не затрагиваются.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_kill_companions.script",
-            CategoryId = "npc_mutants",
+            CategoryId = "companions",
             CooldownSeconds = 3,
             ParameterDefinitions =
             [
@@ -1607,7 +1607,7 @@ public static class DefaultActionCatalog
             Id = "use_random_consumable",
             HandlerId = "use_random_consumable",
             DisplayName = "Использовать случайный расходник",
-            Description = "Штатно использует случайную еду, напиток или медицинский предмет и расходует одно применение.",
+            Description = "Герой один раз использует случайную еду, напиток или лекарство из инвентаря.",
             ScriptRelativePath = InventoryActionsScript,
             CooldownSeconds = 3,
             ParameterDefinitions =

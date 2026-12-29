@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "sleep_hours",
   "displayName": "Заставить персонажа поспать",
-  "description": "Запускает штатное затемнение и пробуждение, сдвигает время и применяет обычные последствия сна.",
+  "description": "Герой заснёт на выбранное число часов. После пробуждения голод и другие показатели изменятся как после обычного сна.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

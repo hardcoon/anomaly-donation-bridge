@@ -36,6 +36,7 @@ internal static class Program
         if (args is ["--render-card-prices", var chipOutput]) return PriceChipsUiChecks.Run(chipOutput);
         if (args is ["--price-search-test"])
         { TemplatePriceSearchTests.RunAsync().GetAwaiter().GetResult(); Console.WriteLine("PASS search by exact amount and currency, grouped results and export."); return 0; }
+        if (args is ["--render-warfare-editors", var warfareOutput]) return PdaUiChecks.RunWarfareEditors(warfareOutput);
         if (args is ["--render-bridge-update", var updateOutput]) return PdaUiChecks.Run(updateOutput, updatedUiOnly: true);
         if (args is ["--render-browser-view", var browserOutput]) return BrowserViewUiChecks.Run(browserOutput);
         if (args is ["--render-template-tags", var tagOutput]) return TemplateTagsTests.RenderAndExercise(tagOutput);
@@ -776,7 +777,9 @@ internal static class Program
         Assert(coreFiles.Count(name => name!.StartsWith("anomaly_donation_bridge_roulette", StringComparison.Ordinal)) == 5 &&
             !Directory.EnumerateFiles(game, "hc_upgrader*", SearchOption.AllDirectories).Any(),
             "Roulette integration must ship five private modules without replacing the standalone addon.");
-        Assert(coreFiles.Count == 31 && coreFiles.Contains("anomaly_donation_bridge_props.script") &&
+        Assert(coreFiles.Count == 34 && coreFiles.Contains("anomaly_donation_bridge_warfare.script") &&
+            coreFiles.Contains("anomaly_donation_bridge_warfare_world.script") &&
+            coreFiles.Contains("anomaly_donation_bridge_warfare_politics.script") && coreFiles.Contains("anomaly_donation_bridge_props.script") &&
             coreFiles.Contains("anomaly_donation_bridge_kidnapping.script") &&
             coreFiles.Contains("anomaly_donation_bridge_kidnapping_world.script") &&
             coreFiles.Contains("anomaly_donation_bridge_btr_ai.script") &&
@@ -814,8 +817,8 @@ internal static class Program
             !sharedSource.Contains("register_builtin", StringComparison.Ordinal),
             "Direct-spawn shared logic unexpectedly registered a preset itself.");
         var effectRoot = Path.Combine(AppContext.BaseDirectory, "effects", "gamedata", "scripts");
-        Assert(Directory.EnumerateFiles(effectRoot, "*.script").Count() == 79,
-            "The application delivery must contain 79 one-file templates, excluding the archived chimera and psy-dog.");
+        Assert(Directory.EnumerateFiles(effectRoot, "*.script").Count() == 92,
+            "The application delivery must contain 92 one-file templates, excluding the archived chimera and psy-dog.");
         var taskSource = await File.ReadAllTextAsync(Path.Combine(packageRoot,
             "gamedata", "configs", "misc", "task", "tm_anomaly_donation_bridge.ltx"));
         Assert(System.Text.RegularExpressions.Regex.Matches(taskSource,
@@ -1664,9 +1667,15 @@ internal static class Program
             !mainWindow.Descendants(presentation + "UniformGrid").Any(element =>
                 element.Attributes().Any(attribute =>
                     attribute.Value.Contains("CompactParameterColumns", StringComparison.Ordinal))) &&
-            parameterLabel?.Attribute("VerticalAlignment")?.Value == "Top" &&
-            parameterTemplate?.Elements(presentation + "Grid").Elements(presentation + "Grid.RowDefinitions").Any() == true &&
-            parameterTemplate.Descendants(presentation + "StackPanel").Any(element => element.Attribute("Grid.Row")?.Value == "1"),
+            parameterLabel?.Attribute("VerticalAlignment")?.Value == "Center" &&
+            parameterLabel.Parent is { } header && header.Name == presentation + "DockPanel" &&
+            (header.Attribute("Grid.Row")?.Value ?? "0") == "0" &&
+            header.Parent is { } grid && grid.Name == presentation + "Grid" && grid.Parent == parameterTemplate &&
+            grid.Elements(presentation + "Grid.RowDefinitions").Elements(presentation + "RowDefinition")
+                .Take(2).Count(row => row.Attribute("Height")?.Value == "Auto") == 2 &&
+            header.Descendants(presentation + "Button").Any(button =>
+                button.Attribute("Command")?.Value == "{Binding SelectFactions}") &&
+            grid.Elements(presentation + "StackPanel").Any(element => element.Attribute("Grid.Row")?.Value == "1"),
             "Parameter rows can still inherit the tallest catalog editor height or drift away from their own input.");
         var parameterWidth = new ParameterColumnWidthConverter();
         Assert(parameterWidth.CalculateItemWidth(900, 1) == 900 &&

@@ -1,0 +1,109 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_collapse",
+  "displayName": "Разгромить группировку",
+  "description": "Группировка потеряет свои точки и боевые отряды по всей Зоне. Можно дать ей шанс восстановиться или исключить её из войны до конца прохождения. Важные персонажи останутся в живых.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "factions",
+      "displayName": "Группировки",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg",
+        "zombied"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ",
+        "zombied": "Зомбированные"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 1
+    },
+    {
+      "key": "faction_mode",
+      "displayName": "Выбор группировок",
+      "kind": "Choice",
+      "options": [
+        "random",
+        "all"
+      ],
+      "optionLabels": {
+        "random": "Одна случайная из отмеченных",
+        "all": "Все отмеченные"
+      },
+      "defaultValue": "random"
+    },
+    {
+      "key": "mode",
+      "displayName": "Режим разгрома",
+      "kind": "Choice",
+      "options": [
+        "reset",
+        "exclude"
+      ],
+      "optionLabels": {
+        "reset": "Дать шанс восстановиться",
+        "exclude": "Полностью исключить из войны"
+      },
+      "defaultValue": "reset"
+    },
+    {
+      "key": "skip_actor",
+      "displayName": "Не трогать свою группировку",
+      "kind": "Choice",
+      "options": [
+        "false",
+        "true"
+      ],
+      "optionLabels": {
+        "false": "Нет",
+        "true": "Да"
+      },
+      "defaultValue": "false"
+    }
+  ],
+  "parameters": {
+    "factions": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "faction_mode": "random",
+    "mode": "reset",
+    "skip_actor": "false"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    factions={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg,zombied",1},
+    faction_mode={"random","random,all",0},
+    mode={"reset","reset,exclude",0},
+    skip_actor={"false","false,true",0}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_collapse",schema) end
+end

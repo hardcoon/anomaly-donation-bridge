@@ -1,0 +1,106 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.wf_capture",
+  "displayName": "Передать территорию группировке",
+  "description": "Отряды займут ближайшие свободные точки на вашей локации. Если их не хватит, игра выберет вражеские точки. Отряды, которые их защищают, погибнут. Каждая точка достанется только одной группировке.",
+  "category": "warfare",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "factions",
+      "displayName": "Кому передать",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg",
+        "zombied"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ",
+        "zombied": "Зомбированные"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 1
+    },
+    {
+      "key": "faction_mode",
+      "displayName": "Выбор группировок",
+      "kind": "Choice",
+      "options": [
+        "random",
+        "all"
+      ],
+      "optionLabels": {
+        "random": "Одна случайная из отмеченных",
+        "all": "Все отмеченные"
+      },
+      "defaultValue": "random"
+    },
+    {
+      "key": "places",
+      "displayName": "Тип точки",
+      "kind": "MultiChoice",
+      "options": [
+        "base",
+        "resource",
+        "territory"
+      ],
+      "optionLabels": {
+        "base": "База",
+        "resource": "Ресурсная точка",
+        "territory": "Территория"
+      },
+      "defaultValue": "resource",
+      "minimumSelections": 1
+    },
+    {
+      "key": "count",
+      "displayName": "Точек на каждую группировку",
+      "kind": "Integer",
+      "minimum": 1,
+      "maximum": 999,
+      "defaultValue": "1"
+    }
+  ],
+  "parameters": {
+    "factions": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "faction_mode": "random",
+    "places": "resource",
+    "count": "1"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    factions={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg,zombied",1},
+    faction_mode={"random","random,all",0},
+    places={"resource","base,resource,territory",1},
+    count={"1",1,999}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("wf_capture",schema) end
+end

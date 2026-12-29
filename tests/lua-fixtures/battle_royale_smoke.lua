@@ -469,7 +469,7 @@ load_scripts()
 registry.on_game_load()
 local stash_hint=common.game_text_cp1251_lossy("Батл-Роял: Снаряжение")
 wait_until(function() return spots["101:treasure"]==stash_hint end,"victory did not reveal the stash after reload")
-assert(#news==4 and news[4]==common.game_text_cp1251_lossy("Вы смогли выжить. Ваше снаряжение отмечено на карте в КПК."))
+assert(#news==4 and news[4]==common.game_text_cp1251_lossy("Вы выжили. Снаряжение отмечено на карте."))
 assert(not spots[second..":"..vip_spot] and not spots[third..":"..vip_spot])
 assert(clients[26].exit_on and not clients[27].exit_on)
 storage[save_key].recovery[match_id].stash.marked=true

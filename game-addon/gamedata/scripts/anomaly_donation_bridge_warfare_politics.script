@@ -1,0 +1,167 @@
+-- Diplomacy uses the same three pairs per faction pair as game_relations.
+-- Keep directional scores (including asymmetric mod values), not just relation labels.
+local modes={war="Все против всех",peace="Всеобщее перемирие",against="Все против игрока"}
+local ended={war="Война всех против всех окончена.",peace="Перемирие закончилось.",against="Союз против игрока распался."}
+local function snapshot()
+    local t={}
+    for i,a in ipairs(game_relations.factions_table) do
+        for j=i+1,#game_relations.factions_table do
+            local b=game_relations.factions_table[j]
+            local row={a=a,b=b}
+            for _,r in ipairs({{a,b},{"actor_"..a,b},{a,"actor_"..b}}) do
+                local x=game_relations.get_factions_community(r[1],r[2])
+                local y=game_relations.get_factions_community(r[2],r[1])
+                assert(type(x)=="number" and type(y)=="number","missing relation")
+                row[#row+1]={r[1],r[2],x,y}
+            end
+            t[#t+1]=row
+        end
+    end
+    return t
+end
+local function apply(t,force)
+    for _,row in ipairs(t) do
+        for _,r in ipairs(row) do
+            local a,b,x,y=unpack(r)
+            if force or game_relations.get_factions_community(a,b)~=x or game_relations.get_factions_community(b,a)~=y then
+                game_relations.save_relation(a,b,x)
+                if y~=x then
+                    game_relations.set_factions_community_num(b,a,y)
+                    save_var(db.actor,"drx_df_"..b.."_"..a.."_relations",y)
+                end
+            end
+        end
+    end
+end
+local function set(row,value)
+    for _,r in ipairs(row) do r[3]=value;r[4]=value end
+end
+local function status(n)
+    return n>=game_relations.FRIENDS and 1 or n<=game_relations.ENEMIES and -1 or 0
+end
+local function mix(api,t,pool)
+    local targets,values={},{}
+    for _,row in ipairs(t) do
+        if api.contains(pool,row.a) and api.contains(pool,row.b) then
+            targets[#targets+1]=row
+            values[#values+1]=row[1][3]
+        end
+    end
+    api.shuffle(values)
+    local changed,distinct=0
+    for i,row in ipairs(targets) do
+        if status(values[i])~=status(row[1][3]) then changed=changed+1 end
+        if status(values[1])~=status(values[i]) then distinct=i end
+    end
+    if changed==0 then
+        if distinct then
+            values[1],values[distinct]=values[distinct],values[1]
+        else
+            local old=status(values[1])
+            for i=1,#values do
+                local new=math.random(0,1)-1
+                values[i]=(new>=old and new+1 or new)*2000
+            end
+        end
+    end
+    for i,row in ipairs(targets) do set(row,values[i]) end
+    if #pool==2 then
+        return "Изменены отношения между "..api.title(pool[1],"ins").." и "..api.title(pool[2],"ins").."."
+    end
+    return "Изменены отношения между "..#pool.." группировками."
+end
+local function impose(api,s)
+    local c=s.contracts[#s.contracts]
+    if not c then return end
+    local matrix=snapshot()
+    for _,row in ipairs(matrix) do
+        if api.contains(c.sides,row.a) and api.contains(c.sides,row.b) then
+            local value=c.mode=="peace" and 0 or c.mode=="war" and -2000 or
+                (row.a==c.actor or row.b==c.actor) and -2000 or 2000
+            set(row,value)
+        end
+    end
+    apply(matrix)
+end
+function check(api,s,ctx)
+    if not (game_relations and game_relations.factions_table and game_relations.save_relation and
+        game_relations.get_factions_community and game_relations.set_factions_community_num and save_var) then
+        return false,"rejected","diplomacy_api_unavailable"
+    end
+    local p=ctx.wf_params
+    local pool={}
+    if ctx.wf_id=="wf_contract" then
+        for _,f in ipairs(api.sides(s)) do
+            if api.contains(game_relations.factions_table,f) then pool[#pool+1]=f end
+        end
+        if p.mode=="against" and not api.contains(pool,api.actor()) then return false,"deferred","actor_side_unavailable" end
+    else
+        for _,f in ipairs(p.factions) do
+            if not api.contains(game_relations.factions_table,f) then return false,"rejected","diplomacy_unknown_faction" end
+            pool[#pool+1]=f
+        end
+    end
+    if #pool<2 then return false,"deferred","diplomacy_missing_factions" end
+    if ctx.wf_id=="shuffle_relations" and p.faction_mode=="random" then
+        api.shuffle(pool)
+        pool={pool[1],pool[2]}
+    end
+    ctx.parties=pool
+    return true
+end
+function execute(api,s,ctx)
+    if ctx.reset then
+        if not s.initial then return "rejected","diplomacy_no_snapshot" end
+        apply(s.initial,true)
+        s.contracts={};s.base=nil
+        return "executed","diplomacy_reset"
+    end
+    if not s.initial then s.initial=snapshot() end
+    local p=ctx.wf_params
+    if ctx.wf_id=="shuffle_relations" then
+        local t=s.base or snapshot()
+        local result=mix(api,t,ctx.parties)
+        if #s.contracts>0 and p.contract=="after" then
+            s.base=t
+            result="Отношения изменятся после окончания контракта."
+        else
+            apply(t,true)
+            s.contracts={};s.base=nil
+        end
+        api.notice(s,ctx.wf_key,result)
+        return "executed",s.base and "relations_queued" or "relations_shuffled"
+    end
+    if not s.base then s.base=snapshot() end
+    local actor=api.actor()
+    local c=s.contracts[#s.contracts]
+    if not c or c.mode~=p.mode or c.actor~=actor then
+        c={actor=actor,mode=p.mode}
+        s.contracts[#s.contracts+1]=c
+    end
+    c.sides=ctx.parties
+    c.timer=api.duration(p.hours,c.timer)
+    impose(api,s)
+    api.notice(s,ctx.wf_key,modes[p.mode].." до "..api.deadline(c.timer)..".")
+    return "executed","warfare_contract_started"
+end
+function restore(api,s)
+    if s.base then impose(api,s) end
+end
+function tick(api,s)
+    if not s.base then return end
+    local active=s.contracts[#s.contracts]
+    for i=#s.contracts,1,-1 do
+        if api.remaining(s.contracts[i].timer)<=0 then table.remove(s.contracts,i) end
+    end
+    local nextContract=s.contracts[#s.contracts]
+    if not nextContract then
+        apply(s.base,true)
+        s.base=nil
+        api.say(active and ended[active.mode] or "Контракт завершён.")
+    else
+        impose(api,s)
+        if active~=nextContract then
+            api.say(ended[active.mode].." Снова действует контракт «"..modes[nextContract.mode].."».")
+        end
+    end
+end

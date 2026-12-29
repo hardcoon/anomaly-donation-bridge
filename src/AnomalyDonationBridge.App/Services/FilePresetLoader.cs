@@ -29,7 +29,7 @@ public sealed class FilePresetLoader
     };
     private static readonly HashSet<string> Categories = new(StringComparer.Ordinal)
     {
-        "npc_mutants", "simulation", "player_state", "metamorphosis", "inventory", "world"
+        "npc", "mutants", "companions", "npc_mutants", "simulation", "warfare", "player_state", "metamorphosis", "inventory", "world"
     };
     private static readonly Regex EffectFileName = new(
         "^anomaly_donation_bridge_effect_[a-z0-9_]+\\.script$",

@@ -317,7 +317,7 @@ traitor.receive({"TRAITOR_ROSTER",round_id,"","last"})
 until_true(function() return not round() end,"an exhausted history left the effect waiting for new donors")
 assert(news[#news]:sub(1,#pink)==pink and
     news[#news]:find(cp("Предатель в отряде").."%c[default]",1,true) and
-    news[#news]:find(cp("однозначные улики"),1,true))
+    news[#news]:find(cp("По этим именам не определить предателя."),1,true))
 
 reset({"Барабан","Караул","Полярис"})
 start(5,60)
@@ -325,7 +325,7 @@ traitor.receive({"TRAITOR_ROSTER",round_id,"","last","old-donation","Lemon"})
 reload()
 until_true(function() return not round() end,"a saved incomplete roster stayed active")
 assert(spawns==0 and #deaths==0,"an insufficient roster was partially spawned")
-assert(news[#news]:find(cp("В истории не хватило"),1,true))
+assert(news[#news]:find(cp("Не хватило имён для отряда."),1,true))
 
 -- GAMMA checks the source and calculates power in callbacks registered after ADB.
 local allowed_power,blocked_by_mod=6,false

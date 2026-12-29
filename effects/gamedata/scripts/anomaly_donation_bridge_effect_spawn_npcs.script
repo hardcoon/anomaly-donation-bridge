@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "handlerId": "spawn_npcs",
   "displayName": "Заспавнить NPC",
-  "description": "Создаёт выбранных NPC из свежего безопасного каталога установленной игры.",
-  "category": "npc_mutants",
+  "description": "Рядом с героем появятся NPC, которых вы выбрали из списка для вашей игры.",
+  "category": "npc",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {

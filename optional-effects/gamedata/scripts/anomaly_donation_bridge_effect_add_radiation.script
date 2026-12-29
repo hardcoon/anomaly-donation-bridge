@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "add_radiation",
   "displayName": "Добавить радиацию",
-  "description": "Изменяет уровень радиационного заражения актёра.",
+  "description": "Меняет уровень радиации у героя.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

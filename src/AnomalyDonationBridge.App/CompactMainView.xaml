@@ -238,7 +238,7 @@
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                         Visibility="{Binding ShowVotingPlayer, Converter={StaticResource BoolToVisibility}}" />
         <StackPanel Grid.Row="2" Grid.Column="1" Margin="8,0,8,0">
-            <Button Content="{Binding BridgeUpdateButtonText}" Command="{Binding InstallBridgeCommand}" Visibility="{Binding ShowBridgeUpdate, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource AccentOutlineButtonStyle}" ToolTip="{Binding BridgeUpdateHint}" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,7" />
+            <Button Content="{Binding BridgeUpdateButtonText}" Command="{Binding InstallBridgeCommand}" Visibility="{Binding ShowBridgeUpdate, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource BridgeUpdateButtonStyle}" ToolTip="{Binding BridgeUpdateHint}" HorizontalAlignment="Left" Margin="0,2,0,7" />
             <Border Visibility="{Binding ShowSectionStatus, Converter={StaticResource BoolToVisibility}}">
                 <ProgressBar Height="3" Margin="0,0,0,5" Maximum="100" Value="{Binding CatalogProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding IsCatalogProgressIndeterminate}" Visibility="{Binding IsCatalogSynchronizing, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding CatalogProgressText}" />
             </Border>

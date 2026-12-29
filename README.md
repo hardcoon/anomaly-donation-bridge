@@ -2,9 +2,9 @@
 
 Донаты **DonationAlerts**, **DonateX**, **Donatty** и **ODA** запускают настроенные эффекты в S.T.A.L.K.E.R. Anomaly. Встроенный **«Чат зрителей»** объединяет **YouTube, Twitch и VK Видео Live**. Сообщения со всех трёх площадок могут участвовать в голосованиях.
 
-**[Скачать программу](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest)** · [Изменения 1.6.4](docs/RELEASE_1.6.4_RU.md)
+**[Скачать программу](https://github.com/hardcoon/anomaly-donation-bridge/releases/latest)** · [Изменения 1.7.0](docs/RELEASE_1.7.0_RU.md)
 
-Windows x64 · Anomaly 1.5.3 · Программа **1.6.4** · Аддон **1.0.201** · 79 файловых шаблонов
+Windows x64 · Anomaly 1.5.3 · Программа **1.7.0** · Аддон **1.0.205** · 92 файловых шаблона
 
 В меню **«Тема»** можно выбрать светлое или тёмное оформление, акцент и масштаб. Чекбокс **«Эффект прозрачности»** отключает Mica окон и матовое размытие контекстных меню.
 
@@ -15,7 +15,7 @@ Windows x64 · Anomaly 1.5.3 · Программа **1.6.4** · Аддон **1.0
 - **[Чат зрителей: YouTube, Twitch и VK Видео Live](docs/VIEWER_CHAT_RU.md)**
 - **[Авто-формирование голосований](docs/VOTING_AUTOMATIC_RU.md)**
 - **[Отдельные окна чата, голосований и истории](docs/DETACHED_WINDOWS_RU.md)**
-- **[Список всех шаблонов](docs/TEMPLATES_RU.md)**
+- **[Список всех шаблонов](docs/TEMPLATES_RU.md)** · [A-Life](docs/TEMPLATES_RU.md#a-life) · [Warfare](docs/TEMPLATES_RU.md#warfare)
 - **[Решение проблем](docs/TROUBLESHOOTING_RU.md)**
 - **[Исходники и самостоятельная сборка](docs/BUILD_RU.md)**
 

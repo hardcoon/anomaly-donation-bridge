@@ -302,6 +302,15 @@ public sealed class ParameterValueViewModel : ObservableObject
     public bool IsGroupedItemChoice => !IsDynamicCatalogChoice && Definition.Kind == ParameterKind.ItemChoice && Definition.OptionGroups.Count > 0;
     public bool IsMultiChoice => !IsDynamicCatalogChoice && Definition.Kind == ParameterKind.MultiChoice;
     public bool IsActiveTemplateSelection => ActiveTemplateSelection.IsParameter(Definition);
+    public bool IsWarfareOrDiplomacy => _action.HandlerId.StartsWith("hardcoon.adb.wf_", StringComparison.Ordinal) ||
+        _action.HandlerId == DiplomacyReset.HandlerId;
+    public bool IsFactionList => IsMultiChoice && IsWarfareOrDiplomacy && Definition.Key is "factions" or "recipients";
+    public ParameterValueViewModel? FactionMode { get; internal set; }
+    public ICommand SelectFactions => new RelayCommand(() => Value = string.Join(',', Definition.Options));
+    public ICommand ClearFactions => new RelayCommand(() => Value = string.Empty);
+    public IEnumerable<MultiChoiceOptionViewModel> VisibleOptions =>
+        Definition.Key == "places" && _action.Parameters.GetValueOrDefault("garrison") == "true"
+            ? MultiChoiceOptions.Where(option => option.Value is not ("road" or "patrol")) : MultiChoiceOptions;
     public bool IsWrappedMultiChoice => IsMultiChoice && !IsActiveTemplateSelection;
     public string ActiveTemplateSelectionHint => MultiChoiceOptions.Count == 0
         ? "В этом профиле пока нет других активных шаблонов. Сначала добавьте их в раздел «Активные»."
@@ -378,10 +387,10 @@ public sealed class ParameterValueViewModel : ObservableObject
 
             var selected = IsDynamicCatalogMultiChoice
                 ? CatalogOptions.Count(option => option.IsAvailable && option.IsSelected)
-                : MultiChoiceOptions.Count(option => option.IsSelected);
+                : VisibleOptions.Count(option => option.IsSelected);
             var total = IsDynamicCatalogMultiChoice
                 ? CatalogOptions.Count(option => option.IsAvailable)
-                : MultiChoiceOptions.Count;
+                : VisibleOptions.Count();
             var hidden = IsDynamicCatalogMultiChoice ? HiddenCatalogSelections.Count : 0;
             return hidden > 0
                 ? $"выбрано {selected} из {total} · скрыто {hidden}"
@@ -751,6 +760,8 @@ public sealed class ActionViewModel : ObservableObject
         Parameters = new ObservableCollection<ParameterValueViewModel>(model.ParameterDefinitions
             .Where(definition => !IsBundledParameter(definition.Key))
             .Select(definition => new ParameterValueViewModel(model, definition, OnParameterChanged, _catalogState, _hideUnavailableCatalogSections)));
+        BindFactionMode();
+        if (IsWarfareCard) _warfareLayout = WarfareLayout();
         TraderStockRows = IsWanderingTrader
             ? TraderStockRowViewModel.Create(Parameters).ToArray() : [];
         ItemSpawnRows = [];
@@ -859,16 +870,27 @@ public sealed class ActionViewModel : ObservableObject
             ? SpawnGroupRows.Select(row => $"{row.DisplayVariant} × {row.CountText}")
                 .Concat(Parameters.Select(parameter => $"{parameter.DisplayName}: {parameter.DisplayValue}"))
                 .ToArray()
-            : Parameters.Select(parameter => $"{parameter.DisplayName}: {parameter.DisplayValue}").ToArray();
+            : Parameters.Where(parameter => IsApplicable(parameter.Definition.Key))
+                .Select(parameter => $"{parameter.DisplayName}: {parameter.DisplayValue}").ToArray();
     public int CompactParameterColumns =>
-        IsItemBundle ? 2
+        Model.CategoryId == "warfare" || HandlerId == DiplomacyReset.HandlerId ? 1
+        : IsItemBundle ? 2
         : Parameters.Any(parameter => parameter.IsMultiChoice || parameter.IsDynamicCatalogChoice)
             ? 1
             : Parameters.Count == 3 && Parameters.All(parameter => !parameter.IsGroupedItemChoice) ? 3 : 2;
     public bool IsWanderingTrader => HandlerId == "hardcoon.adb.wandering_trader";
     public IReadOnlyList<TraderStockRowViewModel> TraderStockRows { get; private set; }
+    // A single selector governs the whole action, including both sides of a transfer.
+    private void BindFactionMode()
+    {
+        if (!IsWarfareCard && HandlerId != DiplomacyReset.HandlerId) return;
+        var list = Parameters.FirstOrDefault(p => p.IsFactionList && p.Definition.Key == "factions");
+        if (list != null) list.FactionMode = Parameters.FirstOrDefault(p => p.Definition.Key == "faction_mode");
+    }
     public IEnumerable<ParameterValueViewModel> RegularParameters => Parameters.Where(parameter =>
-        !parameter.AllowsMouseKey && (!IsWanderingTrader || !TraderStockRowViewModel.IsStockKey(parameter.Definition.Key)));
+        !parameter.AllowsMouseKey && IsApplicable(parameter.Definition.Key) &&
+        !(parameter.Definition.Key == "faction_mode" && parameter.IsWarfareOrDiplomacy) &&
+        (!IsWanderingTrader || !TraderStockRowViewModel.IsStockKey(parameter.Definition.Key)));
     public IEnumerable<ParameterValueViewModel> AbilityKeyParameters => Parameters.Where(parameter => parameter.AllowsMouseKey);
     public string ShortInstanceId => IsPreset || Id.Length <= 8 ? string.Empty : Id[..8];
     public string CooldownLabel => "Пауза после срабатывания, сек.";
@@ -1006,6 +1028,14 @@ public sealed class ActionViewModel : ObservableObject
             }
             SyncLegacySpawnParameters(edited);
         }
+        if (IsWarfareCard)
+        {
+            foreach (var parameter in edited.ParameterDefinitions.Where(p => !IsApplicable(p.Key)))
+                edited.Parameters[parameter.Key] = parameter.DefaultValue;
+            if (edited.Parameters.GetValueOrDefault("garrison") == "true")
+                edited.Parameters["places"] = string.Join(',', Parameters.Single(p => p.Definition.Key == "places")
+                    .VisibleOptions.Where(o => o.IsSelected).Select(o => o.Value));
+        }
         error = string.Join(Environment.NewLine, edited.Validate());
         return error.Length == 0;
     }
@@ -1089,6 +1119,7 @@ public sealed class ActionViewModel : ObservableObject
             Parameters.Clear();
             foreach (var definition in Model.ParameterDefinitions.Where(definition => !IsBundledParameter(definition.Key)))
                 Parameters.Add(new ParameterValueViewModel(Model, definition, OnParameterChanged, catalogState, hideUnavailable));
+            BindFactionMode();
             TraderStockRows = IsWanderingTrader ? TraderStockRowViewModel.Create(Parameters).ToArray() : [];
             ReloadBundleRowsFromModel();
             _cooldownText = Model.CooldownSeconds.ToString(CultureInfo.InvariantCulture);
@@ -1148,8 +1179,30 @@ public sealed class ActionViewModel : ObservableObject
         model.ItemSpawns, model.SpawnGroups, model.Triggers
     });
 
+    private bool IsWarfareCard => HandlerId.StartsWith("hardcoon.adb.wf_", StringComparison.Ordinal);
+    private bool IsApplicable(string key) => !IsWarfareCard || key switch
+    {
+        "recipients" => Model.Parameters.GetValueOrDefault("destination") == "chosen",
+        "hours" => Model.Parameters.GetValueOrDefault("mode") != "restore",
+        "count" => Model.Parameters.GetValueOrDefault("units") != "percent" &&
+                   Model.Parameters.GetValueOrDefault("garrison") != "true",
+        "percent" => Model.Parameters.GetValueOrDefault("units") != "count",
+        _ => true
+    };
+    private string WarfareLayout() => string.Join("/", new[] { "destination", "units", "garrison", "mode" }
+        .Select(key => Model.Parameters.GetValueOrDefault(key)));
+    private string? _warfareLayout;
     private void OnParameterChanged()
     {
+        if (IsWarfareCard)
+        {
+            var layout = WarfareLayout();
+            if (_warfareLayout != layout)
+            {
+                _warfareLayout = layout;
+                RaisePropertyChanged(nameof(RegularParameters));
+            }
+        }
         RaiseEditorProperties();
     }
 

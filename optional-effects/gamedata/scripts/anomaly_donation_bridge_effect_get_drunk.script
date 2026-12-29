@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "get_drunk",
   "displayName": "Наложить эффект опьянения",
-  "description": "Включает штатный эффект опьянения на выбранное время без предметов.",
+  "description": "Герой опьянеет на выбранное время. Алкоголь из рюкзака не расходуется.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

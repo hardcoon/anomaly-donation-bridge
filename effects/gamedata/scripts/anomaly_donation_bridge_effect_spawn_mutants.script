@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "handlerId": "spawn_mutants",
   "displayName": "Заспавнить мутантов",
-  "description": "Создаёт выбранных мутантов из свежего безопасного каталога установленной игры.",
-  "category": "npc_mutants",
+  "description": "Рядом с героем появятся мутанты, которых вы выбрали из списка для вашей игры.",
+  "category": "mutants",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {

@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "change_player_name",
   "displayName": "Сменить имя героя на имя донатчика",
-  "description": "Штатно меняет имя персонажа на имя донатчика. Новое имя хранится в сохранении игры.",
+  "description": "Герой получит имя донатчика. Оно останется в сохранении.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [],

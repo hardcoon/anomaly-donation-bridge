@@ -1,5 +1,5 @@
 local C = {
-	ADDON_VERSION = "1.0.201", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
+	ADDON_VERSION = "1.0.205", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
 	RETRY_MS = 1000, LOAD_GRACE_MS = 1500, MAX_EVENTS = 8,
 	RECENT_LIMIT = 256, CATALOG_RECORDS_PER_UPDATE = 32
 }
@@ -198,6 +198,8 @@ local function capability_ids(supported)
 	if type(anomaly_donation_bridge_registry.get)=="function" then
 		local boost=anomaly_donation_bridge_registry.get("actor_boost")
 		if boost and boost.reset_to_defaults_supported==true then result[#result+1]="actor_boost_reset_v1" end
+		local diplomacy=anomaly_donation_bridge_registry.get("hardcoon.adb.shuffle_relations")
+		if diplomacy and diplomacy.is_diplomacy_reset then result[#result+1]="diplomacy_reset_v1" end
 		local rain=anomaly_donation_bridge_registry.get("hardcoon.adb.object_rain")
 		if rain and type(rain.is_object_rain_cleanup)=="function" then result[#result+1]="object_rain_cleanup_v1" end
 	end
@@ -398,6 +400,10 @@ local function effect_batch(command, now)
 	return batch, key
 end
 
+function batch_pending(key)
+	return state.effect_batches[key] ~= nil
+end
+
 local function before_effect_execute(command, now, actor)
 	local batch = effect_batch(command, now)
 	if not batch.started then
@@ -407,7 +413,8 @@ local function before_effect_execute(command, now, actor)
 	if not batch.launched[command.command_id] then
 		batch.launched[command.command_id] = true
 		if command.show_game_effect_log ~= false then queue_hud_message(command) end
-		if command.show_pda_effect_message == true then
+		local action = anomaly_donation_bridge_registry.get and anomaly_donation_bridge_registry.get(command.action_id)
+		if command.show_pda_effect_message == true and not (action and action.has_warfare_summary) then
 			send_pda_effect_message(command, actor)
 		end
 	end

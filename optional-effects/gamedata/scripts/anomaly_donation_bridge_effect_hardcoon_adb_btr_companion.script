@@ -4,7 +4,7 @@
   "handlerId": "hardcoon.adb.btr_companion",
   "displayName": "БТР-напарник (экспериментально)",
   "description": "БТР следует за игроком и прикрывает его. Хоткей задаёт точку под прицелом: БТР едет к ней с обходом препятствий и остаётся ждать. Приблизьтесь на 10 м, чтобы он снова следовал за вами. Внутри БТР игрок управляет машиной, а башня продолжает выбирать цели сама. Оставшееся время и указанная позиция сохраняются вместе с БТР. Для старого движка AnomalyDX11-2026.5.15.exe включите «Legacy api управление».",
-  "category": "npc_mutants",
+  "category": "companions",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"vehicle_sections","displayName":"Допустимые модели БТР","kind":"MultiChoice","catalogKind":"ArmedVehicle","minimumSelections":1,"defaultValue":""},

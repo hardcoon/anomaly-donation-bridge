@@ -23,22 +23,24 @@ public sealed class ActionEditorViewModel(ActionViewModel source, Func<ActionVie
     }
     public bool IsSaving { get => _isSaving; private set { if (SetProperty(ref _isSaving, value)) NotifyBusyChanged(); } }
     public bool IsBusy => IsSaving || _isRunningImmediateAction;
-    public bool ShowImmediateAction => Draft.HandlerId is ActorBoostRecovery.HandlerId or ObjectRainCleanup.HandlerId;
+    public bool ShowImmediateAction => Draft.HandlerId is ActorBoostRecovery.HandlerId or ObjectRainCleanup.HandlerId or DiplomacyReset.HandlerId;
     public string ImmediateActionLabel => Draft.HandlerId switch
     {
         ActorBoostRecovery.HandlerId => "Сбросить параметры к базовым",
+        DiplomacyReset.HandlerId => "Сбросить отношения",
         ObjectRainCleanup.HandlerId => "Удалить созданные объекты",
         _ => string.Empty
     };
     public string ImmediateActionDescription => Draft.HandlerId switch
     {
         ActorBoostRecovery.HandlerId => "Сбросит прыжок, скорость и переносимый вес к значениям конфигов игры, остановит эффект и очистит старые записи этих параметров ADB.",
+        DiplomacyReset.HandlerId => "Вернуть отношения до первого изменения дипломатии через Bridge в этом сохранении? Действующие контракты и отложенные изменения будут отменены.",
         ObjectRainCleanup.HandlerId => "Остановит дождь и удалит созданные этим шаблоном объекты из загруженного сохранения.",
         _ => string.Empty
     };
     public string SaveHint => Draft.HandlerId switch
     {
-        ActorBoostRecovery.HandlerId => "Настройки применятся после сохранения. Сброс выполняется сразу.",
+        ActorBoostRecovery.HandlerId or DiplomacyReset.HandlerId => "Настройки применятся после сохранения. Сброс выполняется сразу.",
         ObjectRainCleanup.HandlerId => "Настройки применятся после сохранения. Удаление выполняется сразу.",
         _ => "Изменения применятся только после сохранения."
     };

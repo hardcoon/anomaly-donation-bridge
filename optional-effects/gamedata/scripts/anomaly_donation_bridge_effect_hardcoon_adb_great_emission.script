@@ -1,0 +1,32 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.great_emission",
+  "displayName": "Большой выброс",
+  "description": "Начнётся обычный выброс. Когда он закончится, погибнет ещё часть выживших бойцов по всей Зоне. Например, при 25% каждая группировка потеряет примерно четверть своих бойцов. В эти потери не входят напарники и отряды с важными персонажами.",
+  "category": "simulation",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "percent",
+      "displayName": "Потери, %",
+      "kind": "Integer",
+      "minimum": 5,
+      "maximum": 100,
+      "defaultValue": "25"
+    }
+  ],
+  "parameters": {
+    "percent": "25"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    percent={"25",5,100}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("great_emission",schema) end
+end

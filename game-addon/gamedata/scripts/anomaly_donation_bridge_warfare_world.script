@@ -1,0 +1,969 @@
+-- ALife references in a save are always IDs plus names. No client pointers or CTime userdata.
+local A
+local function obj(id) return id and id~=65535 and alife_object(id) or nil end
+local function ref(o) return {id=o.id,name=o:name()} end
+local function resolve(r)
+    local o=r and obj(r.id)
+    if o and o:name()==r.name then return o end
+end
+local function map(o) return game_graph():vertex(o.m_game_vertex_id):level_id() end
+local function actorMap() return game_graph():vertex(db.actor:game_vertex_id()):level_id() end
+local function distance(o,from)
+    local l=from and map(from) or actorMap()
+    local x=from and from.position or db.actor:position()
+    local y=o.position
+    if map(o)~=l then
+        local ok,a,b=pcall(function() return global_position.from(x,l),global_position.from(y,map(o)) end)
+        if not ok or not a or not b then return math.huge end
+        x,y=a,b
+    end
+    return (x.x-y.x)^2+(x.z-y.z)^2
+end
+local function order(list,nearest)
+    if nearest then table.sort(list,function(a,b) return a.dist<b.dist end)
+    else A.shuffle(list) end
+    return list
+end
+local function enemy(a,b)
+    return a and b and a~="none" and b~="none" and a~=b and game_relations.is_factions_enemies(a,b)
+end
+local function has(sm,k) return sm.props and (tonumber(sm.props[k]) or 0)>0 end
+local function match(sm,places)
+    for _,v in ipairs(places) do if has(sm,v) then return true end end
+    return false
+end
+local function active(sm)
+    return sm and sm.props and sm.owning_faction and SIMBOARD.smarts[sm.id] and
+        (not level_targets or not level_targets.active_levels or A.contains(level_targets.active_levels,map(sm)))
+end
+local function reserved()
+    local ids={}
+    local tm=task_manager and task_manager.get_task_manager and task_manager.get_task_manager()
+    for _,t in pairs(tm and tm.task_info or {}) do
+        if t.task_giver_id then ids[t.task_giver_id]=true end
+        if type(t.current_target)=="number" then ids[t.current_target]=true end
+    end
+    return ids
+end
+local function important(id)
+    return anomaly_donation_bridge_common.meaningful_story_id(get_object_story_id(id))
+end
+local function staff(section)
+    for _,role in ipairs({"trader","mechanic","technician","barman","medic","doctor","bar_man","quest","guide","hostage","surgeon","merchant"}) do
+        if section:find(role,1,true) then return true end
+    end
+    return false
+end
+local function eligible(sq,locks)
+    if not sq or not sq.common or sq.stay_time or locks[sq.id] or important(sq.id) or sq:npc_count()<1 then return end
+    if (sim_offline_combat and sim_offline_combat.ignore_list and sim_offline_combat.ignore_list[sq:section_name()]) or
+        (sim_offline_combat and sim_offline_combat.task_squads and sim_offline_combat.task_squads[sq.id]) or
+        (axr_companions and axr_companions.companion_squads[sq.id]) or
+        (A.war() and warfare.ignore[sq:section_name()]) or staff(sq:section_name()) then return end
+    local protect=anomaly_donation_bridge_relife_companions
+    local row=ref(sq)
+    row.f=sq:get_squad_community()
+    row.units={}
+    if not A.names[row.f] then return end
+    for member in sq:squad_members() do
+        local se=obj(member.id)
+        if not se or se.group_id~=sq.id or protect.owned(se) or protect.protected(se,locks) or staff(se:section_name()) or
+            (axr_task_manager and axr_task_manager.hostages_by_id and axr_task_manager.hostages_by_id[se.id]) then return end
+        local live=level.object_by_id(se.id)
+        if live and utils_item and utils_item.has_quest_item and utils_item.has_quest_item(live) then return end
+        row.units[#row.units+1]=ref(se)
+    end
+    if #row.units>0 then return row end
+end
+local reported
+local function eligibleRow(sq,locks)
+    local ok,row=pcall(eligible,sq,locks)
+    if ok then return row end
+    if not reported then printf('[ADB Warfare] squad skipped: %s',tostring(row));reported=true end
+end
+local function current(row,locks)
+    local sq=resolve(row)
+    if not sq or sq:get_squad_community()~=row.f or not eligibleRow(sq,locks) then return end
+    if not (warfare.registered_squads[row.f] or {})[sq.id] then return end
+    -- Do not affect newcomers after a save/load or squad merge.
+    for member in sq:squad_members() do
+        local original=false
+        for _,r in ipairs(row.units) do
+            if member.id==r.id and resolve(r) then original=true;break end
+        end
+        if not original then return end
+    end
+    return sq
+end
+local function patrol(sq)
+    return sq.patrol_owner or smart_terrain_warfare.random_patrols[sq.id]
+end
+local function stationed(sq)
+    if sq.current_action==1 and sq.current_target_id then return obj(sq.current_target_id) end
+end
+local function roster(f,locks,filter)
+    local found={}
+    for id in pairs(warfare.registered_squads[f] or {}) do
+        local sq=obj(id)
+        if sq and SIMBOARD.squads[id] and sq:get_squad_community()==f and (not filter or filter(sq)) then
+            local row=eligibleRow(sq,locks)
+            if row then found[#found+1]=row end
+        end
+    end
+    return found
+end
+local function defenders(sm,f,locks)
+    local rows={}
+    for id in pairs(SIMBOARD.smarts[sm.id].squads or {}) do
+        local sq=obj(id)
+        if sq and sq.current_action==1 and sq.current_target_id==sm.id and sq:get_squad_community()==f
+            and warfare.registered_squads[f] and warfare.registered_squads[f][id] then
+            local row=eligibleRow(sq,locks)
+            if not row then return end
+            rows[#rows+1]=row
+        end
+    end
+    return rows
+end
+local function vacancy(sm)
+    local n=0
+    -- Count garrisons and incoming military squads like Warfare. Story NPCs and
+    -- traders attached to the same smart do not occupy a military slot.
+    local incoming=warfare.registered_squads[sm.owning_faction]
+    if incoming then
+        for id,target in pairs(incoming) do
+            if target==sm.id then
+                local sq=obj(id)
+                if sq and sq:npc_count()>0 and sq:get_squad_community()==sm.owning_faction and
+                    not (axr_companions and axr_companions.companion_squads[id]) then n=n+1 end
+            end
+        end
+    end
+    return math.max(0,(tonumber(sm.max_population) or 0)-n)
+end
+local function detachPatrol(sq)
+    local w=smart_terrain_warfare
+    w.random_patrols[sq.id]=nil
+    if sq.patrol_owner then
+        local list=w.patrol_squads[sq.patrol_owner]
+        if list then list[sq.id]=nil end
+        sq.patrol_owner=nil
+    end
+end
+local function assign(sq,sm)
+    if not sm then return false end
+    sim_squad_warfare.set_target(sq,sm.id)
+    return sq.current_target_id==sm.id and warfare.registered_squads[sq:get_squad_community()][sq.id]==sm.id
+end
+local function nearest(f,from,kind,skip)
+    local pick,dist
+    for _,sm in pairs(SIMBOARD.smarts_by_names) do
+        if active(sm) and sm.id~=skip and (has(sm,"base") or has(sm,"resource") or has(sm,"territory")) then
+            local owner=sm.owning_faction
+            local allowed=kind=="expand" and (owner=="none" or enemy(f,owner)) or
+                kind=="patrol" and owner==f or kind=="home" and owner==f and has(sm,"base") or kind=="own" and owner==f
+            if allowed then
+                local d=distance(sm,from)
+                if not dist or d<dist then pick,dist=sm,d end
+            end
+        end
+    end
+    return pick
+end
+local function home(f,sq)
+    return nearest(f,sq,"home") or nearest(f,sq,"own") or nearest(f,sq,"expand")
+end
+local function safeSection(section,f)
+    return section and ini_sys:section_exist(section) and ini_sys:r_string_ex(section,"faction")==f and
+        not warfare.ignore[section] and ini_sys:r_bool_ex(section,"common") and
+        anomaly_donation_bridge_catalog.is_available(section,"stalker_squad")
+end
+local function sections(f,ranks)
+    local choices={}
+    for _,rank in ipairs(ranks or {"auto"}) do
+        local section
+        if rank=="auto" then
+            local info=warfare_factions.faction_information[f]
+            section=faction_expansions.get_spawn_section(f,info and info.resource_count or 0)
+        else section=faction_expansions.get_faction_squad(f,rank) end
+        if safeSection(section,f) then
+            choices[#choices+1]=section
+        end
+    end
+    return choices
+end
+local function spawning(f,p,locks,capture)
+    if not (SIMBOARD.create_squad and faction_expansions and faction_expansions.get_spawn_section and
+        faction_expansions.get_faction_squad and sim_squad_warfare.squad_warfare_update) then return {} end
+    local goals,hostile={},{}
+    local levelId=actorMap()
+    for _,sm in pairs(SIMBOARD.smarts_by_names) do
+        if active(sm) and not locks[sm.id] and match(sm,p.places) and
+            (not (capture or p.scope=="local") or map(sm)==levelId) then
+            local owner=sm.owning_faction
+            local open=owner=="none"
+            if (not capture and owner==f) or (capture and (open or enemy(f,owner))) then
+                local row=ref(sm)
+                row.dist=distance(sm)
+                row.owner=owner
+                row.free=vacancy(sm)
+                if capture and not open then
+                    local settings=warfare_options.options.factions[owner]
+                    local stats=warfare_factions.faction_information[owner]
+                    local last=has(sm,"base") and settings and settings.keep_last_base and (not stats or stats.base_count<=1)
+                    if not last then row.defenders=defenders(sm,owner,locks) end
+                    if row.defenders and row.free+#row.defenders>0 then hostile[#hostile+1]=row end
+                elseif row.free>0 then goals[#goals+1]=row end
+            end
+        end
+    end
+    order(goals,capture or p.scope=="nearest")
+    if capture then
+        for _,r in ipairs(order(hostile,true)) do goals[#goals+1]=r end
+    end
+    local result={}
+    local fixed=p.ranks and not A.contains(p.ranks,"auto") and sections(f,p.ranks)
+    if fixed and #fixed==0 then return result end
+    for _,r in ipairs(goals) do
+        local options={}
+        local sm=resolve(r)
+        for _,task in ipairs(p.tasks or {"defend"}) do
+            local target=sm
+            if task=="expand" or task=="patrol" then target=nearest(f,sm,task,r.id) end
+            if target then options[#options+1]={task=task,target=target} end
+        end
+        for i=1,capture and 1 or r.free do
+            local section=A.one(fixed or sections(f,p.ranks))
+            local intent=A.one(options)
+            if section and intent then
+                result[#result+1]={sm=ref(sm),section=section,owner=r.owner,task=intent.task,target=ref(intent.target)}
+            end
+            -- Multi-side captures need alternatives when two sides prefer the same point.
+            if #result>=p.count and not (capture and p.faction_mode=="all") then return result end
+        end
+    end
+    return result
+end
+local function losses(f,p,locks)
+    local all=p.garrison=="true"
+    local pool,grouped={},{}
+    local levelId=actorMap()
+    local function matching(sq)
+        if p.scope=="local" and map(sq)~=levelId then return false end
+        local sm=stationed(sq)
+        if all then return sm and match(sm,p.places) and sm.owning_faction==f end
+        if patrol(sq) then return A.contains(p.places,"patrol") end
+        return sm and match(sm,p.places) or not sm and A.contains(p.places,"road")
+    end
+    for _,row in ipairs(roster(f,locks,matching)) do
+        local sq=resolve(row)
+        if all then
+            local sm=stationed(sq)
+            local bucket=grouped[sm.id]
+            if not bucket then
+                bucket={rows={},dist=distance(sm),point=A.point(sm)}
+                grouped[sm.id]=bucket;pool[#pool+1]=bucket
+            end
+            bucket.rows[#bucket.rows+1]=row
+        else
+            row.dist=distance(sq)
+            pool[#pool+1]=row
+        end
+    end
+    order(pool,p.scope=="nearest")
+    if all then return pool[1] and pool[1].rows or {},pool[1] and pool[1].point end
+    for i=#pool,p.count+1,-1 do pool[i]=nil end
+    return pool
+end
+local function limit(pool,p)
+    A.shuffle(pool)
+    local n=p.units=="count" and p.count or math.ceil(#pool*p.percent/100)
+    for i=#pool,n+1,-1 do pool[i]=nil end
+    return pool
+end
+local function receivers(s,f,p)
+    local pool={}
+    for _,to in ipairs(A.sides(s,p.destination=="chosen" and p.recipients or nil)) do
+        if to~=f and (p.destination=="actor" and to==A.actor() or p.destination=="enemy" and enemy(f,to) or
+            p.destination=="chosen" or p.destination=="other") then pool[#pool+1]=to end
+    end
+    return pool
+end
+local function leader(s,locks)
+    local bySide={}
+    for _,f in ipairs(A.sides(s)) do bySide[f]={f=f,points=0} end
+    for _,sm in pairs(SIMBOARD.smarts_by_names) do
+        local slot=bySide[sm.owning_faction]
+        if slot and active(sm) then slot.points=slot.points+1 end
+    end
+    local best={}
+    for f,slot in pairs(bySide) do
+        if slot.points>0 and (not best[1] or slot.points>=best[1].points) then
+            slot.rows=roster(f,locks)
+            if not best[1] or slot.points>best[1].points or #slot.rows>#best[1].rows then best={} end
+            if not best[1] or #slot.rows==#best[1].rows then best[#best+1]=slot end
+        end
+    end
+    return A.one(best)
+end
+
+local function plan(s,id,f,p,locks)
+    local j={kind=id,f=f,done=0,index=1}
+    if id=="wf_reinforce" or id=="wf_reinforce_self" or id=="wf_capture" then
+        j.rows=spawning(f,p,locks,id=="wf_capture")
+    elseif id=="wf_loss" or id=="wf_loss_self" then
+        j.rows,j.point=losses(f,p,locks)
+    elseif id=="wf_defect" then
+        local pool=receivers(s,f,p)
+        if #pool==0 then return end
+        if p.faction_mode=="all" then j.choices=A.shuffle(pool) else j.to=A.one(pool) end
+        j.rows=limit(roster(f,locks),p)
+    elseif id=="wf_collapse" then
+        if p.skip_actor=="true" and f==A.actor() then return end
+        j.exclude=p.mode=="exclude"
+        j.rows=roster(f,locks)
+        if j.exclude then return j end
+        for _,sm in pairs(SIMBOARD.smarts_by_names) do if sm.owning_faction==f then return j end end
+    elseif id=="wf_strategy" then
+        if p.mode=="restore" and not s.strategies[f] then return end
+        return j
+    end
+    if j.rows and #j.rows>0 then return j end
+end
+-- Each source and each destination can occur once. Reassign an earlier match
+-- when it would leave a later source with no legal destination.
+local function pairTransfers(plans)
+    local taken={}
+    local function matchSide(j,seen)
+        for _,to in ipairs(j.choices) do
+            if not seen[to] then
+                seen[to]=true
+                if not taken[to] or matchSide(taken[to],seen) then
+                    taken[to]=j;j.to=to
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    for _,j in ipairs(plans) do matchSide(j,{}) end
+    for i=#plans,1,-1 do
+        plans[i].choices=nil
+        if not plans[i].to then table.remove(plans,i) end
+    end
+end
+
+-- Allocate distinct points in rounds, before any garrison changes hands.
+local function sharePoints(plans,count)
+    local used={}
+    for _,j in ipairs(plans) do j.candidates=j.rows;j.rows={} end
+    for _=1,count do
+        local allocated=false
+        for _,j in ipairs(plans) do
+            local r=j.candidates[j.index]
+            while r and used[r.sm.id] do j.index=j.index+1;r=j.candidates[j.index] end
+            if r then
+                j.rows[#j.rows+1]=r
+                used[r.sm.id]=true
+                allocated=true
+            end
+        end
+        if not allocated then break end
+    end
+    for i=#plans,1,-1 do
+        local j=plans[i]
+        j.candidates=nil;j.index=1
+        if #j.rows==0 then table.remove(plans,i) end
+    end
+end
+
+local function assaultPlan(s)
+    local best,d
+    local f=A.actor()
+    for _,sm in pairs(SIMBOARD.smarts_by_names) do
+        if active(sm) and has(sm,"base") and sm.owning_faction==f and map(sm)==actorMap() then
+            local dist=distance(sm)
+            if not d or dist<d then best,d=sm,dist end
+        end
+    end
+    if not best then return end
+    local sides={}
+    for _,side in ipairs(A.sides(s)) do
+        if enemy(side,f) then sides[#sides+1]=side end
+    end
+    if #sides>0 then return {target=ref(best),label=A.point(best),owner=f,sides=sides,orders={}} end
+end
+function check(api,s,ctx)
+    local id,p=ctx.wf_id,ctx.wf_params
+    local locks=reserved()
+    if id=="wf_assault" then
+        ctx.plan=s.assault or assaultPlan(s)
+    elseif id=="wf_leader" then
+        local first=leader(s,locks)
+        if first and #first.rows>0 then
+            ctx.plan={kind=id,f=first.f,total=#first.rows,rows=limit(first.rows,p),index=1,done=0}
+        end
+    else
+        local pool=p.factions
+        if id=="wf_loss_self" or id=="wf_reinforce_self" then pool={A.actor()} end
+        local plans={}
+        for _,f in ipairs(A.shuffle(A.sides(s,pool))) do
+            local j=plan(s,id,f,p,locks)
+            if j then
+                plans[#plans+1]=j
+                if p.faction_mode~="all" then break end
+            end
+        end
+        if p.faction_mode=="all" then
+            if id=="wf_defect" then pairTransfers(plans)
+            elseif id=="wf_capture" then sharePoints(plans,p.count) end
+        end
+        ctx.plan=table.remove(plans,1)
+        if #plans>0 then ctx.plan.pending=plans end
+    end
+    if not ctx.plan then return false,"deferred","warfare_no_eligible_target" end
+    return true
+end
+local function clearBase(sm)
+    local w=smart_terrain_warfare
+    w.smart_owners[sm.id]=nil
+    w.invasions[sm.id]=nil
+    sm.last_owner="none";sm.owning_faction="none"
+    sm.target_smarts={};sm.player_target_smarts={}
+    sm.defense_count=0;sm.defense_power=0
+end
+local function release(f)
+    for _,sm in pairs(SIMBOARD.smarts_by_names) do
+        if sm.owning_faction==f then
+            clearBase(sm)
+            smart_terrain_warfare.check_owner(sm)
+        elseif sm.last_owner==f then sm.last_owner=sm.owning_faction or "none" end
+        if smart_terrain_warfare.smart_owners[sm.id]==f then smart_terrain_warfare.smart_owners[sm.id]=nil end
+    end
+end
+local function changeClient(se,r)
+    local client=level.object_by_id(se.id)
+    if not client or not client:alive() then return end
+    if client:character_community()~=r.to then
+        client:set_character_community(r.to,se.squad or 0,se.group or 1)
+    end
+end
+local function switchMember(client,se)
+    local s=A.state()
+    if not s or not se then return end
+    local r=s.switches[se.group_id]
+    if r and not s.blocked[r.to] and resolve(r) and r.members[se.id]==se:name() and client:alive() then
+        if client:character_community()~=r.to then client:set_character_community(r.to,se.squad or 0,se.group or 1) end
+    end
+end
+local function switch(s,sq,to,restoring)
+    local currentSide=sq:get_squad_community()
+    local target=not restoring and home(to,sq)
+    if not restoring and not target then return false end
+    local r=s.switches[sq.id]
+    if not restoring then
+        r=ref(sq);r.to=to;r.members={}
+        for m in sq:squad_members() do r.members[m.id]=obj(m.id):name() end
+        s.switches[sq.id]=r
+    end
+    if currentSide~=to then
+        detachPatrol(sq)
+        sim_squad_warfare.remove_squad(sq)
+        sq.player_id=to
+        if sq:get_squad_community()~=to then
+            sq.player_id=currentSide
+            s.switches[sq.id]=nil
+            return false
+        end
+        sq.registered_with_warfare=true
+        warfare.registered_squads[to][sq.id]=sq.current_target_id or sq.smart_id
+    end
+    for m in sq:squad_members() do
+        local se=obj(m.id)
+        if se and r.members[se.id]==se:name() then changeClient(se,r) end
+    end
+    if target then assign(sq,target) end
+    return true
+end
+local function casualty(squad)
+    local id=squad.id
+    local combat=sim_offline_combat
+    -- A cached positive power can make OCS select a dead squad as its next opponent.
+    if combat and combat.ocs_power then combat.ocs_power[id]=nil end
+    if squad:npc_count()>0 then return end
+    if A.war() then detachPatrol(squad) end
+    if combat then
+        local opponents=combat.opponents
+        if opponents then
+            opponents[id]=nil
+            for other,target in pairs(opponents) do
+                if target==id then opponents[other]=nil end
+            end
+        end
+        for lid,list in pairs(combat.squads_by_level or {}) do
+            if list[id] and combat.remove_squad_info then
+                combat.remove_squad_info(squad,id,nil,lid)
+                return
+            end
+        end
+    end
+    if A.war() then sim_squad_warfare.remove_squad(squad) end
+end
+local function kill(se)
+    local identity=ref(se)
+    local squad=obj(se.group_id)
+    if not squad then return false end
+    local group=ref(squad)
+    local client=level.object_by_id(se.id)
+    if client and client:alive() then client:kill(client)
+    -- Native server kill() only unlinks the member. Use the same callback as
+    -- sim_offline_combat so the last death also releases the smart and squad.
+    elseif not se.online then se:on_death(se)
+    else return false end
+    local alive=resolve(identity)
+    if alive and alive:alive() then return false end
+    squad=resolve(group)
+    if squad then casualty(squad) end
+    return true
+end
+local function eliminate(row,locks)
+    if not current(row,locks) then return 0 end
+    -- Do not iterate the squad's live collection while death callbacks remove members.
+    local done=0
+    for _,r in ipairs(row.units) do
+        local se=resolve(r)
+        if se and se.group_id==row.id and se:alive() and kill(se) then done=done+1 end
+    end
+    return done
+end
+local function spawn(row,f)
+    local sm,target=resolve(row.sm),resolve(row.target)
+    if not sm or not target or not safeSection(row.section,f) or vacancy(sm)<1 then return end
+    if row.task=="expand" and target.owning_faction~="none" and not enemy(f,target.owning_faction) then return end
+    if row.task=="patrol" and target.owning_faction~=f then return end
+    local sq=SIMBOARD:create_squad(sm,row.section)
+    if not sq or sq:npc_count()<1 or sq:get_squad_community()~=f then return end
+    if row.task=="patrol" then smart_terrain_warfare.random_patrols[sq.id]=f end
+    assign(sq,target)
+    if sq.current_target_id~=target.id or warfare.registered_squads[f][sq.id]~=target.id then return end
+    return sq
+end
+local function capture(j,row,locks)
+    local sm=resolve(row.sm)
+    if not sm or locks[sm.id] then return true end
+    local w=smart_terrain_warfare
+    if row.spawned then
+        local sq=resolve(row.spawned)
+        if not sq or sq:get_squad_community()~=j.f then return true end
+        if sm.owning_faction~=j.f and sm.owning_faction~="none" then return true end
+        if sq.current_action~=1 then sim_squad_warfare.squad_warfare_update(sq) end
+        w.check_owner(sm)
+        if sm.owning_faction==j.f then
+            j.done=j.done+1
+            j.point=j.point or A.point(sm)
+            return true
+        end
+        return false
+    end
+    if not safeSection(row.section,j.f) or (sm.owning_faction~=row.owner and sm.owning_faction~="none") then return true end
+    if row.owner~="none" then
+        if not enemy(j.f,row.owner) then return true end
+        local opt=warfare_options.options.factions[row.owner]
+        local info=warfare_factions.faction_information[row.owner]
+        if has(sm,"base") and opt and opt.keep_last_base and (not info or info.base_count<=1) then return true end
+        local rows=defenders(sm,row.owner,locks)
+        if not rows or vacancy(sm)+#rows<1 then return true end
+        if #rows>0 then
+            if row.attacked==rows[1].id then return false end
+            row.attacked=rows[1].id
+            eliminate(rows[1],locks)
+            return false
+        end
+    end
+    if vacancy(sm)<1 then return false end
+    local sq=spawn(row,j.f)
+    if not sq then return true end
+    row.spawned=ref(sq)
+    clearBase(sm)
+    return false
+end
+
+-- Keep the remaining jobs in the same save as the current cursor. Only one
+-- squad is processed per step even when a donation targets several factions.
+local function nextSide(s,j,text)
+    if not j.pending then
+        s.job=nil
+        A.notice(s,j.key,text)
+        return
+    end
+    local results=j.results or {}
+    results[#results+1]=text
+    local following=table.remove(j.pending,1)
+    s.job=following
+    if following then
+        following.key=j.key;following.pending=j.pending;following.results=results
+        return
+    end
+    A.notice(s,j.key,table.concat(results,"\n"))
+end
+
+local function singular(n)
+    return n%10==1 and n%100~=11
+end
+local function counted(n,one,few,many)
+    local fewUnits=n%10>=2 and n%10<=4 and (n%100<12 or n%100>14)
+    return n.." "..(singular(n) and one or fewUnits and few or many)
+end
+local function past(f,verb)
+    local side=A.names[f]
+    return verb..(side.plural and "и" or side.ending or "")
+end
+local tasks={defend=" для обороны",expand=" для наступления",patrol=" для патрулирования"}
+local function summary(j)
+    local n,f=j.done,j.f
+    if j.kind=="great_emission" then
+        if n==0 then return "После выброса больше никто не погиб." end
+        return "После выброса "..(singular(n) and "погиб" or "погибли").." ещё "..counted(n,"боец","бойца","бойцов").."."
+    end
+    local title=A.title(f).." "
+    local squads=counted(n,"отряд","отряда","отрядов")
+    if j.kind=="wf_collapse" then
+        if j.exclude then return title..past(f,"выбыл").." из войны." end
+        return title..past(f,"потерял").." все позиции."
+    elseif j.kind=="wf_capture" then
+        if n==0 then return title.."не "..past(f,"захватил").." ни одной точки." end
+        local target=n==1 and j.point and "точку «"..j.point.."»" or counted(n,"точку","точки","точек")
+        return title..past(f,"захватил").." "..target.."."
+    elseif j.kind=="wf_defect" then
+        if n==0 then return "Из отрядов "..A.title(f,"gen").." никто не перешёл к "..A.title(j.to,"dat").."." end
+        return squads.." "..A.title(f,"gen")..(singular(n) and " перешёл к " or " перешли к ")..A.title(j.to,"dat").."."
+    elseif j.kind=="wf_reinforce" or j.kind=="wf_reinforce_self" then
+        if n==0 then return "Подкрепление "..A.title(f,"gen").." не прибыло." end
+        local point=j.point and not j.mixedPoints and "На точку «"..j.point.."» "
+        local task=not j.mixedTasks and tasks[j.task] or ""
+        if point then
+            return point..(singular(n) and "прибыл " or "прибыли ")..squads.." "..A.title(f,"gen")..task.."."
+        end
+        return squads.." "..A.title(f,"gen")..(singular(n) and " прибыл" or " прибыли")..task.."."
+    end
+    if n==0 then return title.."не "..past(f,"потерял").." ни одного отряда." end
+    if j.kind=="wf_leader" then
+        squads=n.." из "..j.total..(singular(j.total) and " отряда" or " отрядов")
+    end
+    local where=j.point and " на точке «"..j.point.."»" or ""
+    return title..past(f,"потерял").." "..squads..where.."."
+end
+
+local function finish(s,j)
+    if j.kind=="wf_collapse" then
+        if j.exclude then s.blocked[j.f]=true end
+        s.strategies[j.f]=nil
+        for id in pairs(warfare.registered_squads[j.f] or {}) do
+            local sq=obj(id)
+            if sq and sq:get_squad_community()==j.f then
+                detachPatrol(sq)
+                sim_squad_warfare.remove_squad(sq)
+            else warfare.registered_squads[j.f][id]=nil end
+        end
+        release(j.f)
+    end
+    nextSide(s,j,summary(j))
+end
+local function process(s,j,r)
+    local locks=reserved()
+    if j.kind=="wf_capture" then
+        r.wait=(r.wait or 0)+1
+        return capture(j,r,locks) or r.wait>180
+    elseif j.kind=="wf_defect" then
+        local sq=current(r,locks)
+        if sq and switch(s,sq,j.to,false) then j.done=j.done+1 end
+    elseif j.kind=="wf_reinforce" or j.kind=="wf_reinforce_self" then
+        local sm=resolve(r.sm)
+        if sm and not locks[sm.id] and sm.owning_faction==j.f and spawn(r,j.f) then
+            -- Mention a place or task only when it applies to every arrival.
+            if j.done==0 then
+                j.point=A.point(sm);j.pointId=sm.id;j.task=r.task
+            else
+                if j.pointId~=sm.id then j.mixedPoints=true end
+                if j.task~=r.task then j.mixedTasks=true end
+            end
+            j.done=j.done+1
+        end
+    elseif j.kind=="great_emission" then
+        local se=resolve(r)
+        if se and se:alive() and se.group_id==r.group and eligibleRow(obj(r.group),locks) and kill(se) then
+            j.done=j.done+1
+        end
+    else
+        if j.kind=="wf_collapse" then
+            local sq=resolve(r)
+            if sq and sq:get_squad_community()==j.f and not eligibleRow(sq,locks) then
+                sim_squad_warfare.remove_squad(sq)
+                return true
+            end
+        end
+        if eliminate(r,locks)==#r.units then j.done=j.done+1 end
+    end
+    return true
+end
+function step(api,s)
+    local j=s.job
+    local r=j.rows[j.index]
+    if not r then finish(s,j);return end
+    local ok,advance=pcall(process,s,j,r)
+    if not ok then
+        printf("[ADB Warfare] %s stopped: %s",j.kind,tostring(advance))
+        local prefix=j.f and A.title(j.f)..". " or ""
+        local result=j.done>0 and j.kind~="wf_collapse" and summary(j).." " or prefix
+        nextSide(s,j,result.."Действие прервано.")
+    elseif advance then j.index=j.index+1 end
+end
+function casualties(api,s)
+    local groups,locks={},reserved()
+    for id in pairs(SIMBOARD.squads) do
+        local row=eligibleRow(obj(id),locks)
+        if row then
+            local members=groups[row.f] or {}
+            groups[row.f]=members
+            for _,r in ipairs(row.units) do r.group=row.id;members[#members+1]=r end
+        end
+    end
+    local targets={}
+    for f,members in pairs(groups) do
+        A.shuffle(members)
+        local n=math.floor(#members*s.surge.percent/100+0.5)
+        for i=1,n do targets[#targets+1]=members[i] end
+    end
+    s.job={kind="great_emission",key=s.surge.key,rows=targets,index=1,done=0}
+    s.surge=nil
+end
+
+local function suspended(s,f)
+    if s.blocked[f] then return true end
+    local j=s.job
+    if not j or j.kind~="wf_collapse" then return false end
+    if j.f==f then return true end
+    for _,pending in ipairs(j.pending or {}) do if pending.f==f then return true end end
+    return false
+end
+local function attacking(s,f)
+    local op=s.assault
+    return op and A.contains(op.sides,f) and enemy(f,op.owner)
+end
+local function returnOrders(s,op,over)
+    local locks=reserved()
+    for id,r in pairs(op.orders) do
+        local sq=resolve(r)
+        if not sq or sq:get_squad_community()~=r.f or suspended(s,r.f) then
+            op.orders[id]=nil
+        elseif r.paused then
+            if over or sq.current_target_id~=r.paused or sq.current_action==1 then
+                op.orders[id]=nil
+            elseif attacking(s,r.f) and not sq.combat_target_id and eligibleRow(sq,locks) and assign(sq,resolve(op.target)) then
+                r.paused=nil
+            end
+        elseif sq.current_target_id~=op.target.id then
+            op.orders[id]=nil
+        elseif over or not attacking(s,r.f) then
+            if eligibleRow(sq,locks) then
+                local previous=resolve(r.previous)
+                if not previous or previous.owning_faction~=r.f and not enemy(r.f,previous.owning_faction) then
+                    previous=home(r.f,sq)
+                end
+                if previous and previous.id~=op.target.id and assign(sq,previous) then
+                    r.paused=previous.id
+                end
+            end
+            if over or not r.paused then op.orders[id]=nil end
+        end
+    end
+end
+local nextMarch
+local function assault(s)
+    local op=s.assault
+    local goal=resolve(op.target)
+    local lost=not goal or goal.owning_faction~=op.owner
+    local over=lost or A.remaining(op.timer)<=0
+    returnOrders(s,op,over)
+    if over then
+        s.assault=nil
+        A.say("Штурм окончен. Базу «"..op.label..(lost and "» потеряли." or "» удержали."))
+        return
+    end
+    if nextMarch and time_global()<nextMarch then return end
+    nextMarch=time_global()+5000
+    -- Do not move reserves, companions, patrols or squads already fighting.
+    local locks=reserved()
+    local sent=0
+    for _,f in ipairs(op.sides) do
+        if not suspended(s,f) and attacking(s,f) then
+            local guard={}
+            for _,r in ipairs(roster(f,locks,function(q)
+                return not patrol(q) and not q.combat_target_id and q.current_target_id~=goal.id
+            end)) do
+                local sq=resolve(r)
+                local prev=obj(sq.current_target_id)
+                local available=false
+                if prev and sq.current_action==1 and prev.owning_faction==f and has(prev,"base") then
+                    local left=(guard[prev.id] or prev.defense_count or 0)-1
+                    if left>=math.max(1,(prev.max_population or 0)*0.5) then
+                        guard[prev.id]=left
+                        available=true
+                    end
+                elseif prev and sq.current_action==0 and prev.owning_faction then
+                    available=enemy(f,prev.owning_faction) or prev.owning_faction=="none"
+                end
+                if available and assign(sq,goal) then
+                    local entry=ref(sq)
+                    entry.previous=ref(prev);entry.f=f
+                    op.orders[sq.id]=entry
+                    sent=sent+1
+                    if sent>=8 then return end
+                end
+            end
+        end
+    end
+end
+local hooked=false
+local function hook()
+    if hooked then return end
+    local w=smart_terrain_warfare
+    local processTargets=w.process_targets
+    local updateFaction=warfare_factions.update_faction
+    local setTarget=sim_squad_warfare.set_target
+    local checkOwner=w.check_owner
+    local snap=warfare.snap
+    -- Overrides read only the current save. Never persist an override in MCM.
+    w.process_targets=function(sm,...)
+        local s=A.war() and A.state()
+        local f=sm and sm.owning_faction
+        if not s or not f then return processTargets(sm,...) end
+        if suspended(s,f) or attacking(s,f) then return end
+        local strat=s.strategies[f]
+        if not strat then return processTargets(sm,...) end
+        if strat.mode=="defend" then return end
+        local opt=warfare_options.options.factions[f]
+        if not opt then return processTargets(sm,...) end
+        local old=opt.expansion_aggression
+        opt.expansion_aggression=100
+        local ok,err=pcall(processTargets,sm,...)
+        opt.expansion_aggression=old
+        if not ok then error(err) end
+    end
+    warfare_factions.update_faction=function(f,...)
+        local s=A.war() and A.state()
+        local opt=s and f and suspended(s,f) and warfare_options.options.factions[f]
+        if not opt then return updateFaction(f,...) end
+        local patrols,participation=opt.random_patrols,opt.participate_in_warfare
+        opt.random_patrols=false;opt.participate_in_warfare=false
+        local ok,err=pcall(updateFaction,f,...)
+        opt.random_patrols=patrols;opt.participate_in_warfare=participation
+        if not ok then error(err) end
+    end
+    sim_squad_warfare.set_target=function(sq,...)
+        local s=A.war() and A.state()
+        if s and sq and suspended(s,sq:get_squad_community()) then return end
+        return setTarget(sq,...)
+    end
+    w.check_owner=function(sm,...)
+        local result=checkOwner(sm,...)
+        local s=A.war() and A.state()
+        if s and sm and s.blocked[sm.owning_faction] then clearBase(sm) end
+        return result
+    end
+    if snap then
+        warfare.snap=function(...)
+            local s=A.war() and A.state()
+            local stats=game_statistics and game_statistics.actor_statistics
+            if s and s.purge and stats and stats.emissions then
+                local same=s.purge==stats.emissions.count
+                s.purge=nil
+                if same then return end
+            end
+            return snap(...)
+        end
+    end
+    hooked=true
+end
+local nextSweep
+function invalidate() nextSweep=nil;nextMarch=nil;reported=nil end
+function install(api)
+    A=api
+    RegisterScriptCallback("npc_on_net_spawn",switchMember)
+end
+function restore(api,s)
+    hook()
+    for id,r in pairs(s.switches) do
+        local sq=resolve(r)
+        local valid=false
+        if sq and not s.blocked[r.to] and warfare.registered_squads[r.to] then
+            for m in sq:squad_members() do
+                local se=obj(m.id)
+                if se and r.members[m.id]==se:name() then valid=true;break end
+            end
+        end
+        if valid then switch(s,sq,r.to,true) else s.switches[id]=nil end
+    end
+    for f in pairs(s.blocked) do release(f) end
+end
+local function strategyText(f,mode,timer)
+    local plural=A.names[f].plural
+    if not timer then
+        return A.title(f)..(plural and " снова действуют" or " снова действует").." самостоятельно."
+    end
+    local action=mode=="defend" and "к обороне" or "в наступление"
+    return A.title(f)..(plural and " переходят " or " переходит ")..action.." до "..A.deadline(timer).."."
+end
+function tick(api,s)
+    local expired
+    for f,order in pairs(s.strategies) do
+        if A.remaining(order.timer)<=0 then
+            s.strategies[f]=nil
+            expired=expired or {}
+            expired[#expired+1]=strategyText(f)
+        end
+    end
+    if expired then A.say(table.concat(expired,"\n")) end
+    if s.assault then assault(s) end
+    if not nextSweep or time_global()>=nextSweep then
+        nextSweep=time_global()+5000
+        for id,r in pairs(s.switches) do if not resolve(r) then s.switches[id]=nil end end
+        for f in pairs(s.blocked) do
+            -- A foreign respawner may register squads directly, bypassing set_target.
+            for id in pairs(warfare.registered_squads[f] or {}) do
+                local sq=obj(id)
+                if sq and sq:get_squad_community()==f then
+                    detachPatrol(sq)
+                    sim_squad_warfare.remove_squad(sq)
+                else warfare.registered_squads[f][id]=nil end
+            end
+            release(f)
+        end
+    end
+end
+function execute(api,s,ctx)
+    hook()
+    local p,j=ctx.wf_params,ctx.plan
+    if ctx.wf_id=="wf_strategy" then
+        local lines={}
+        local timer=p.mode~="restore" and A.duration(p.hours)
+        local function apply(f)
+            lines[#lines+1]=strategyText(f,p.mode,timer)
+            if timer then s.strategies[f]={mode=p.mode,timer=timer}
+            else s.strategies[f]=nil end
+        end
+        apply(j.f)
+        for _,pending in ipairs(j.pending or {}) do apply(pending.f) end
+        A.notice(s,ctx.wf_key,table.concat(lines,"\n"))
+        return "executed","warfare_strategy_changed"
+    elseif ctx.wf_id=="wf_assault" then
+        j.timer=A.duration(p.hours,j.timer)
+        s.assault=j
+        nextMarch=nil
+        A.notice(s,ctx.wf_key, "Начался штурм базы «"..j.label.."». До "..A.deadline(j.timer)..".")
+        return "executed","warfare_assault_started"
+    end
+    j.key=ctx.wf_key
+    s.job=j
+    return "executed","warfare_operation_started"
+end

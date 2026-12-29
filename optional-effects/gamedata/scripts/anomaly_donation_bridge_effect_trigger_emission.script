@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "trigger_emission",
   "displayName": "Вызвать выброс",
-  "description": "Запускает штатный выброс на текущей локации, если он доступен и ещё не идёт.",
+  "description": "Начнётся обычный выброс, если он возможен на этой локации и ещё не начался.",
   "category": "world",
   "cooldownSeconds": 3,
   "parameterDefinitions": [],

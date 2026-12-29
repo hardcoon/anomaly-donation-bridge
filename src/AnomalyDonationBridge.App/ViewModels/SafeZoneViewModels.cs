@@ -17,7 +17,7 @@ public sealed class SafeZoneEffectViewModel(string handlerId, string displayName
 
 public sealed class SafeZoneEffectGroupViewModel(string name, IReadOnlyList<SafeZoneEffectViewModel> effects) : ObservableObject
 {
-    public bool IsExpanded { get; set; } = name == "NPC и мутанты";
+    public bool IsExpanded { get; set; } = name == ActionBrowserViewModel.NpcAndMutants.Label;
     public string Name { get; } = name;
     public IReadOnlyList<SafeZoneEffectViewModel> Effects { get; } = effects;
     public string SelectionLabel => $"{Effects.Count(effect => effect.IsSelected)} / {Effects.Count}";
@@ -36,7 +36,7 @@ public sealed class SafeZoneRuleViewModel : ObservableObject
         _blockAll = source.BlockAll;
         var selected = source.HandlerIds.ToHashSet(StringComparer.Ordinal);
         var known = effects.Select(effect => effect.HandlerId).ToHashSet(StringComparer.Ordinal);
-        var rows = effects.Select(effect => (Category: CategoryName(effect.CategoryId),
+        var rows = effects.Select(effect => (Category: CategoryName(effect),
             Row: new SafeZoneEffectViewModel(effect.HandlerId, effect.DisplayName, selected.Contains(effect.HandlerId))))
             .Concat(selected.Where(id => !known.Contains(id)).Select(id =>
                 (Category: "Недоступные шаблоны", Row: new SafeZoneEffectViewModel(id, id + " (не установлен)", true))));
@@ -115,16 +115,14 @@ public sealed class SafeZoneRuleViewModel : ObservableObject
         LevelName = LevelName, DisplayName = DisplayName, BlockAll = BlockAll,
         HandlerIds = Groups.SelectMany(group => group.Effects).Where(row => row.IsSelected).Select(row => row.HandlerId).ToList()
     };
-    private static string CategoryName(string id) => id switch
+    private static string CategoryName(ActionDefinition effect)
     {
-        "npc_mutants" => "NPC и мутанты", "simulation" => "Симуляция", "player_state" => "Состояния игрока",
-        "metamorphosis" => "Метаморфоз", "inventory" => "Инвентарь", "world" => "Мировые события", _ => "Другие эффекты"
-    };
-    private static int CategoryOrder(string name) => name switch
-    {
-        "NPC и мутанты" => 0, "Симуляция" => 1, "Состояния игрока" => 2, "Метаморфоз" => 3,
-        "Инвентарь" => 4, "Мировые события" => 5, _ => 6
-    };
+        var id = ActionBrowserViewModel.CategoryFor(effect.HandlerId, effect.CategoryId);
+        return ActionBrowserViewModel.Categories.FirstOrDefault(category => category.Id == id)?.Label ?? "Другие эффекты";
+    }
+
+    private static int CategoryOrder(string name) =>
+        ActionBrowserViewModel.Categories.TakeWhile(category => category.Label != name).Count();
 }
 
 public sealed class SafeZoneEditorViewModel : ObservableObject

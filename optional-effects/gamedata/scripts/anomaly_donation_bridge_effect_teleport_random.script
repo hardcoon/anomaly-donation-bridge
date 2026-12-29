@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "teleport_random",
   "displayName": "Случайный телепорт",
-  "description": "Перемещает персонажа на безопасную вершину текущей локации.",
+  "description": "Переносит героя в случайное безопасное место на текущей локации.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

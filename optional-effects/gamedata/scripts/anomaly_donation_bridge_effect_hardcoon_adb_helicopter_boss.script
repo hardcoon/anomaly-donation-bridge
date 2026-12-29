@@ -4,7 +4,7 @@
   "handlerId": "hardcoon.adb.helicopter_boss",
   "displayName": "Босс-вертолёт",
   "description": "Боевой вертолёт со случайной моделью из отмеченных, заданием на уничтожение и денежной наградой. Получает урон от обычного оружия. Здоровье и таймер сохраняются; на другую локацию за игроком не переходит. В подземельях эффект ждёт в очереди.",
-  "category": "npc_mutants", "cooldownSeconds": 3,
+  "category": "npc", "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"helicopter_sections","displayName":"Допустимые модели вертолётов","kind":"MultiChoice","catalogKind":"Helicopter","minimumSelections":1,"defaultValue":""},
     {"key":"health_percent","displayName":"Начальное здоровье, % (100 = ×1)","kind":"Integer","minimum":10,"maximum":99999,"defaultValue":"50"},

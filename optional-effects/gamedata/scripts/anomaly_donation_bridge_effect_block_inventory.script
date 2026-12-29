@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "handlerId": "block_inventory",
   "displayName": "Заблокировать инвентарь",
-  "description": "Штатным callback Anomaly запрещает открывать обычный инвентарь в течение выбранного времени. Торговля, ремонт и обыск не блокируются.",
+  "description": "На выбранное время запрещает открывать инвентарь. Торговать, ремонтировать вещи и обыскивать тела по-прежнему можно.",
   "category": "inventory",
   "cooldownSeconds": 3,
   "parameterDefinitions": [

@@ -2,9 +2,9 @@
 {
   "schemaVersion": 1,
   "handlerId": "spawn_random_mutants",
-  "displayName": "Случайные мутанты (без сквада)",
-  "description": "Выбирает мутанта из разрешённых секций и создаёт отдельных существ, а не симуляционный отряд.",
-  "category": "npc_mutants",
+  "displayName": "Случайные мутанты (без отряда)",
+  "description": "Рядом с героем появятся случайные мутанты. Каждый будет действовать отдельно.",
+  "category": "mutants",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {

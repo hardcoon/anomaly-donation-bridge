@@ -3,13 +3,13 @@
   "schemaVersion": 1,
   "handlerId": "hardcoon.adb.annoying_fan",
   "displayName": "Доставучий фанат",
-  "description": "Создаёт NPC с именем донатера и штатным снаряжением. Он следует за героем, игнорирует бой, не считается обычным напарником и несколько раз принудительно начинает штатный диалог. Можно использовать группировку игрока или техническую нейтральную группировку «Торговец».",
-  "category": "npc_mutants",
+  "description": "Появится фанат с именем донатчика. Он будет ходить за вами и несколько раз начнёт разговор. В бой он не вступает и место напарника не занимает. Можно выбрать вашу группировку или нейтральную группировку «Торговец».",
+  "category": "npc",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"npc_sections","displayName":"Допустимые варианты","kind":"MultiChoice","catalogKind":"Npc","minimumSelections":1,"defaultValue":""},
     {"key":"use_trader_faction","displayName":"Техническая группировка «Торговец»","kind":"Choice","options":["false","true"],"defaultValue":"false"},
-    {"key":"close_stock_dialogs","displayName":"Безопасно закрывать штатные диалоги перед обращением","kind":"Choice","options":["false","true"],"defaultValue":"false"},
+    {"key":"close_stock_dialogs","displayName":"Закрывать открытый диалог перед разговором","kind":"Choice","options":["false","true"],"defaultValue":"false"},
     {"key":"dialogue_count","displayName":"Количество обращений","kind":"Integer","minimum":1,"maximum":999,"defaultValue":"999"},
     {"key":"interval_seconds","displayName":"Интервал между обращениями, сек.","kind":"Integer","minimum":1,"maximum":600,"defaultValue":"60"}
   ],

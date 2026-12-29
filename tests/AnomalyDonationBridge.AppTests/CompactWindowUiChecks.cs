@@ -44,7 +44,7 @@ internal static class CompactWindowUiChecks
             foreach (var file in Directory.EnumerateFiles(Path.Combine(effects, "gamedata", "scripts"), "*.script"))
                 File.Copy(file, Path.Combine(gameScripts, Path.GetFileName(file)));
             var presets = new FilePresetLoader(effects).Load(game).Presets;
-            Check(presets.Count == 79, "The renderer did not load the 79 actual shipped template headers.");
+            Check(presets.Count == 92, "The renderer did not load the 92 actual shipped template headers.");
             foreach (var preset in presets) model.Presets.Add(new ActionViewModel(preset.Clone(), isPreset: true));
             string[] ids = ["god_mode", "hardcoon.adb.helicopter_companion", "hardcoon.adb.equipment_ammo", "hardcoon.adb.new_life"];
             var amounts = new[] { 31m, 500m, 100m, 1000m };
@@ -606,7 +606,7 @@ internal static class CompactWindowUiChecks
     {
         var tabs=(ListBox)compact.FindName("CompactCategories");
         var items=Enumerable.Range(0,tabs.Items.Count).Select(index=>(ListBoxItem)tabs.ItemContainerGenerator.ContainerFromIndex(index)).ToArray();
-        Check(items.Length==7,"Compact category tabs are missing.");
+        Check(items.Length==ActionBrowserViewModel.Categories.Count && items.Length==9,"Compact category tabs are missing.");
         Check(items.All(item=>item.TranslatePoint(new Point(item.ActualWidth,0),tabs).X<=tabs.ActualWidth+1),"Compact category text overflows the tabs.");
         var search=(Border)compact.FindName("CompactSearch");
         Check(search.TranslatePoint(new Point(0,search.ActualHeight),tabs).Y<=1,

@@ -1,0 +1,91 @@
+--[[ADB_PRESET_V1
+{
+  "schemaVersion": 1,
+  "handlerId": "hardcoon.adb.shuffle_relations",
+  "displayName": "Перемешать отношения группировок",
+  "description": "У отмеченных группировок могут поменяться союзники и враги. Можно выбрать все отмеченные группировки или две случайные. Ваша группировка тоже может участвовать.",
+  "category": "simulation",
+  "cooldownSeconds": 3,
+  "parameterDefinitions": [
+    {
+      "key": "factions",
+      "displayName": "Участники",
+      "kind": "MultiChoice",
+      "options": [
+        "stalker",
+        "bandit",
+        "csky",
+        "army",
+        "freedom",
+        "dolg",
+        "ecolog",
+        "killer",
+        "monolith",
+        "greh",
+        "renegade",
+        "isg"
+      ],
+      "optionLabels": {
+        "stalker": "Одиночки",
+        "bandit": "Бандиты",
+        "csky": "Чистое небо",
+        "army": "Военные",
+        "freedom": "Свобода",
+        "dolg": "Долг",
+        "ecolog": "Экологи",
+        "killer": "Наёмники",
+        "monolith": "Монолит",
+        "greh": "Грех",
+        "renegade": "Ренегаты",
+        "isg": "ИИГ"
+      },
+      "defaultValue": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+      "minimumSelections": 2
+    },
+    {
+      "key": "faction_mode",
+      "displayName": "Выбор группировок",
+      "kind": "Choice",
+      "options": [
+        "random",
+        "all"
+      ],
+      "optionLabels": {
+        "random": "Две случайные из отмеченных",
+        "all": "Все отмеченные"
+      },
+      "defaultValue": "all"
+    },
+    {
+      "key": "contract",
+      "displayName": "Если действует контракт",
+      "kind": "Choice",
+      "options": [
+        "after",
+        "cancel"
+      ],
+      "optionLabels": {
+        "after": "Применить после контракта",
+        "cancel": "Завершить контракты и перемешать сразу"
+      },
+      "defaultValue": "after"
+    }
+  ],
+  "parameters": {
+    "factions": "stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",
+    "faction_mode": "all",
+    "contract": "after"
+  }
+}
+ADB_PRESET_END]]
+
+local schema={
+    factions={"stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg","stalker,bandit,csky,army,freedom,dolg,ecolog,killer,monolith,greh,renegade,isg",2},
+    faction_mode={"all","random,all",0},
+    contract={"after","after,cancel",0}
+}
+
+function on_game_start()
+    local api=anomaly_donation_bridge_warfare
+    if api and api.register_action then api.register_action("shuffle_relations",schema) end
+end

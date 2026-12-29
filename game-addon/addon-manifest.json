@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "AnomalyDonationBridge",
-  "addonVersion": "1.0.201",
+  "addonVersion": "1.0.205",
   "protocolVersion": "1",
   "pipeName": "AnomalyDonationBridge.v1",
   "files": [
@@ -91,7 +91,7 @@
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_catalog.script",
-      "sha256": "673F799CDF33486A6C95CB5A9AC6C75C3FBBAD537B0E6440A931D74383D356D2"
+      "sha256": "F4DA3F05C77EDC9A2D7668A358A918B7C020B3AD48C5DDB702D5BB56286DFC41"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_common.script",
@@ -123,7 +123,7 @@
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_registry.script",
-      "sha256": "9913501230F9EACB86FBCFD2E6A56065ECB80F2A6E4ADF3A51E152FD38BFE34D"
+      "sha256": "FDDB89560A63A9DCB6C4A9942B91C3B7A53CF880B7ABCF1AFB90F98ED4CFFE11"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_reincarnation.script",
@@ -155,7 +155,7 @@
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_runtime.script",
-      "sha256": "20356324DAC8407C80E43F5387347F7AF07663F4DF943E8A298B5C54D7390902"
+      "sha256": "B5587FC62895727B661AEF9043D63DD87552E0F7833DAC132358B4E2B45B09BC"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_sha256.script",
@@ -240,6 +240,18 @@
     {
       "path": "gamedata/configs/scripts/anomaly_donation_bridge_kidnapping_standalone.ltx",
       "sha256": "87EDCE74A4FE3112CF82B249AAD71B565922AAED9DD09AC95B83FCF66E0CF808"
+    },
+    {
+      "path": "gamedata/scripts/anomaly_donation_bridge_warfare.script",
+      "sha256": "CBFCF8DDA147B559AF0148BA8D88E31D2135EC348076BD2ED109F7F199FDA6A9"
+    },
+    {
+      "path": "gamedata/scripts/anomaly_donation_bridge_warfare_politics.script",
+      "sha256": "80AE0071D794D356907C25FB2AA7536B73377401376C90943C537C994F612E9B"
+    },
+    {
+      "path": "gamedata/scripts/anomaly_donation_bridge_warfare_world.script",
+      "sha256": "10BDC1EB20C1FAFB93345D2FA079BF529B825FD19BC5310546D52ADB75E3FE68"
     }
   ]
 }

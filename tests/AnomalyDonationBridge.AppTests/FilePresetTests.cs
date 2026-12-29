@@ -30,11 +30,11 @@ internal static class FilePresetTests
             Assert(loader.Load(gameRoot).Presets.Count == 0, "Empty effects folder showed presets.");
             var shipped = Path.Combine(AppContext.BaseDirectory, "effects", "gamedata", "scripts");
             var shippedFiles = Directory.EnumerateFiles(shipped, "*.script").OrderBy(path => path).ToList();
-            Assert(shippedFiles.Count == 79 && shippedFiles.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 79,
-                "The app must ship 79 separate effect scripts; archived chimera and psy-dog must not return.");
+            Assert(shippedFiles.Count == 92 && shippedFiles.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 92,
+                "The app must ship 92 separate effect scripts; archived chimera and psy-dog must not return.");
             var optionalRoot = FindOptionalRoot();
             var optional = new FilePresetLoader(optionalRoot).Load(null);
-            Assert(optional.SourcePaths.Count == 75 && optional.Presets.Count == 0 && optional.Warnings.Count == 0,
+            Assert(optional.SourcePaths.Count == 88 && optional.Presets.Count == 0 && optional.Warnings.Count == 0,
                 "Each additional Lua effect must have a valid self-describing header. " + string.Join("; ", optional.Warnings));
             Assert(Directory.EnumerateFiles(Path.Combine(optionalRoot, "gamedata", "scripts"), "*.script")
                     .All(path => shippedFiles.Any(shipped => Path.GetFileName(shipped) == Path.GetFileName(path))),
@@ -43,7 +43,7 @@ internal static class FilePresetTests
                 File.Copy(file, Path.Combine(effectsScripts, Path.GetFileName(file)));
 
             var candidates = loader.Load(gameRoot);
-            Assert(candidates.SourcePaths.Count == 79 && candidates.Presets.Count == 0 && candidates.Warnings.Count == 0,
+            Assert(candidates.SourcePaths.Count == 92 && candidates.Presets.Count == 0 && candidates.Warnings.Count == 0,
                 "Uninstalled scripts produced visible presets or invalid headers.");
             var v2Path = Path.Combine(effectsScripts, "anomaly_donation_bridge_effect_hardcoon_adb_mutant_companion_v2.script");
             var v2Text = await File.ReadAllTextAsync(v2Path);
@@ -76,12 +76,74 @@ internal static class FilePresetTests
 
             var manager = new EffectScriptManager(new AppPaths(Path.Combine(root, "data")), loader);
             var before = await manager.InspectAsync(gameRoot);
-            Assert(before.CanInstall && before.SourceCount == 79 && before.InstalledCount == 0,
+            Assert(before.CanInstall && before.SourceCount == 92 && before.InstalledCount == 0,
                 "Effect installer did not identify missing scripts.");
             await manager.PreflightAsync(gameRoot);
             var after = await manager.InstallAllAsync(gameRoot);
-            Assert(after.InstalledCount == 79 && loader.Load(gameRoot).Presets.Count == 79,
-                "Installing all effects did not reveal all 79 templates.");
+            Assert(after.InstalledCount == 92 && loader.Load(gameRoot).Presets.Count == 92,
+                "Installing all effects did not reveal all 92 templates.");
+            var installed = loader.Load(gameRoot).Presets;
+            Assert(installed.Count(p => p.CategoryId == "warfare") == 11 &&
+                installed.Count(p => p.CategoryId == "simulation") == 6 &&
+                installed.All(p => !p.DisplayName.Contains("вызывает проблемы", StringComparison.OrdinalIgnoreCase)),
+                "Warfare and simulation categories have missing or stale templates.");
+            foreach (var id in new[] { "wf_loss", "wf_loss_self" })
+            {
+                var loss = installed.Single(p => p.HandlerId == "hardcoon.adb." + id);
+                Assert(loss.ParameterDefinitions.Single(p => p.Key == "garrison").DisplayName == "Все отряды на одной точке" &&
+                    loss.Description.Contains("на одной", StringComparison.OrdinalIgnoreCase) &&
+                    loss.Description.Contains("меньше", StringComparison.OrdinalIgnoreCase),
+                    "Loss settings should explain both the single location and the available squad limit.");
+            }
+            foreach (var (category, count) in new[] { ("npc_mutants", 10), ("companions", 9) })
+            {
+                var inTab = installed.Where(p =>
+                    ActionBrowserViewModel.CategoryFor(p.HandlerId, p.CategoryId) == category).ToList();
+                Assert(inTab.Count == count && inTab.All(p =>
+                    ActionBrowserViewModel.CategoryFor(p.HandlerId, "npc_mutants") == category),
+                    $"New and saved {category} templates should be in the same tab.");
+            }
+            Assert(ActionBrowserViewModel.Categories.Take(5).Select(c => c.Label)
+                .SequenceEqual(["Все", "NPC и мутанты", "Напарник", "A-Life", "Warfare"]),
+                "Unexpected template tab names or order.");
+            var withFactionMode = installed.Where(p => p.Parameters.ContainsKey("faction_mode")).ToList();
+            Assert(withFactionMode.Count == 7, "Expected selection modes on six Warfare actions and diplomacy.");
+            foreach (var preset in withFactionMode)
+            {
+                var oldCard = preset.CloneAsNewInstance();
+                oldCard.Parameters.Remove("faction_mode");
+                oldCard.ParameterDefinitions.RemoveAll(p => p.Key == "faction_mode");
+                oldCard.Parameters["factions"] = "bandit,dolg";
+                var expected = preset.HandlerId == DiplomacyReset.HandlerId ? "all" : "random";
+                new ActionManifestLoader().ApplyPresetsToInstances([oldCard], [preset]);
+                Assert(oldCard.Parameters["faction_mode"] == expected && oldCard.Parameters["factions"] == "bandit,dolg",
+                    "An existing preset changed its scope after the faction mode update.");
+                var card = new ActionViewModel(oldCard);
+                var selection = card.Parameters.Single(p => p.Definition.Key == "factions").FactionMode!;
+                var alternate = expected == "random" ? "all" : "random";
+                selection.Value = alternate;
+                Assert(card.TryCommitPendingEdits(out var modeError), modeError);
+                new ActionManifestLoader().ApplyPresetsToInstances([card.Model], [preset]);
+                Assert(card.Model.Parameters["faction_mode"] == alternate, "Saved faction mode reverted during refresh.");
+            }
+            var defection = new ActionViewModel(installed.Single(p => p.HandlerId == "hardcoon.adb.wf_defect"));
+            bool Visible(string key) => defection.RegularParameters.Any(x => x.Definition.Key == key);
+            Assert(Visible("count") && !Visible("percent") && !Visible("recipients"), "Wrong initial defection controls.");
+            defection.Parameters.Single(x => x.Definition.Key == "units").Value = "percent";
+            defection.Parameters.Single(x => x.Definition.Key == "destination").Value = "chosen";
+            Assert(!Visible("count") && Visible("percent") && Visible("recipients"), "Defection choices are not reactive.");
+            var diplomacy = new ActionViewModel(installed.Single(p => p.HandlerId == DiplomacyReset.HandlerId));
+            var parties = diplomacy.Parameters.Single(p => p.IsFactionList);
+            parties.ClearFactions.Execute(null);
+            Assert(parties.Value == "", "Clear factions failed.");
+            parties.SelectFactions.Execute(null);
+            Assert(parties.Value.Split(',').Length == 12 && !parties.Value.Contains("zombied"),
+                "Only factions supported by the diplomacy table should be selectable.");
+            var reset = DiplomacyReset.CreateCommand();
+            Assert(DiplomacyReset.IsResetCommand(reset) && !reset.SaveBeforeBatch && !reset.SaveAfterBatch,
+                "Manual diplomacy reset must remain separate from normal donation processing.");
+            reset.DonationId = "regular";
+            Assert(!DiplomacyReset.IsResetCommand(reset), "A donation must never be treated as a manual reset.");
             var squads = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "hardcoon.adb.show_squads");
             var kidnap = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "hardcoon.adb.companion_kidnap");
             var kidnapNpcs = kidnap.ParameterDefinitions.Single(p => p.Key == "npc_sections");
@@ -357,7 +419,7 @@ internal static class FilePresetTests
             var namedCompanion = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "spawn_named_companion");
             var specialCompanion = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "hardcoon.adb.special_companion");
             Assert(specialCompanion.DisplayName == "Напарник с именем данатчика (особый визуал)" &&
-                specialCompanion.CategoryId == "npc_mutants" && DonationDispatcher.UsesDonorName(specialCompanion.HandlerId),
+                specialCompanion.CategoryId == "companions" && DonationDispatcher.UsesDonorName(specialCompanion.HandlerId),
                 "Special companion must have the requested name/category and receive the real donor nickname.");
             Assert(specialCompanion.ParameterDefinitions.Select(d => d.Key).SequenceEqual(namedCompanion.ParameterDefinitions.Select(d => d.Key)) &&
                 specialCompanion.Parameters.All(pair => namedCompanion.Parameters[pair.Key] == pair.Value) &&
@@ -986,7 +1048,7 @@ internal static class FilePresetTests
             var closeDialogs = fan.ParameterDefinitions.Single(definition => definition.Key == "close_stock_dialogs");
             Assert(fan.Parameters["close_stock_dialogs"] == "false" && closeDialogs.DefaultValue == "false" &&
                 closeDialogs.Options.SequenceEqual(new[] { "false", "true" }) &&
-                closeDialogs.DisplayName == "Безопасно закрывать штатные диалоги перед обращением",
+                closeDialogs.DisplayName == "Закрывать открытый диалог перед разговором",
                 "The fan's safe stock-dialog closing checkbox must be visible and disabled by default.");
             var sprint = thief.ParameterDefinitions.Single(definition => definition.Key == "sprint_meters");
             var waitForUi = thief.ParameterDefinitions.Single(definition => definition.Key == "wait_for_ui_close");
@@ -1074,9 +1136,9 @@ internal static class FilePresetTests
                     "The unified button is disabled when core and effect scripts are missing.");
                 await settings.InstallBridgeAsync();
                 Assert((await runtime.InspectAddonAsync(unifiedGameRoot)).State == AddonInstallState.Current &&
-                    (await runtime.InspectEffectsAsync(unifiedGameRoot, string.Empty)).InstalledCount == 79 &&
+                    (await runtime.InspectEffectsAsync(unifiedGameRoot, string.Empty)).InstalledCount == 92 &&
                     !settings.CanInstallBridge,
-                    "The unified operation did not install both core and all 79 effect scripts.");
+                    "The unified operation did not install both core and all 92 effect scripts.");
                 Assert(!(await runtime.InspectBridgeAsync(unifiedGameRoot, string.Empty)).CanInstall,
                     "Header update button must be hidden for a verified current installation.");
                 await runtime.AddCatalogExclusionsAsync([new CatalogEntry

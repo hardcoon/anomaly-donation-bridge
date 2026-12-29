@@ -74,7 +74,7 @@ function getFS() return {exist=function(_,alias,path)
     assert(alias=="$game_meshes$" and (path=="anomaly_donation_bridge\\stationary_mgun.ogf" or path:match("^anomaly_donation_bridge\\stationary_mgun_r%d%d%d%.ogf$")));return not model_missing
 end} end
 news_manager={send_tip=function(target,message,_,_,ms)
-    assert(target==a and ms==5000 and message=="Пулемёт сейчас рванёт, нужно уходить");warnings=warnings+1
+    assert(target==a and ms==5000 and message=="Пулемёт взорвётся через 5 секунд!");warnings=warnings+1
 end}
 object_binder={net_spawn=function() return true end,net_destroy=function() end}
 local constructing

@@ -4,7 +4,7 @@
   "handlerId":"kill_companions",
   "displayName":"Убить напарников",
   "description":"Убивает выбранное число случайных обычных NPC-напарников. Значение 99 убивает всех; экспериментальные мутанты-напарники не затрагиваются.",
-  "category":"npc_mutants",
+  "category":"companions",
   "cooldownSeconds":3,
   "parameterDefinitions":[
     {"key":"count","displayName":"Количество напарников","kind":"Integer","minimum":1,"maximum":99,"defaultValue":"1"}
