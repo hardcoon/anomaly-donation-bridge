@@ -7,14 +7,34 @@ namespace AnomalyDonationBridge.GameIpc;
 public static class VotingGameHud
 {
     public const string Capability = "voting_hud_v1";
-    // Empty rows separate command/name pairs; mirror these heights in the addon.
-    public static int RowHeight(string line) => line.Length == 0 ? 8 : 20;
-    public static string Frame(VotingRound? source, VotingAutomation settings, DateTimeOffset now)
+    public const string ColorCapability = "voting_text_color_v1";
+    public const string SizeCapability = "voting_text_size_v1";
+
+    // Match the native HUD. Blank rows separate command/name pairs.
+    public static int RowHeight(string line) => RowHeight(line, VotingTextSize.Normal);
+    public static int RowHeight(string line, VotingTextSize size) =>
+        line.Length == 0 ? (int)size / 2 : Math.Min(36, ((int)size * 5 + 3) / 4);
+    public static double Width(VotingTextSize size) => 450d * (int)size / 16;
+    public static string Frame(VotingRound? source, VotingAutomation settings, DateTimeOffset now,
+        bool supportsColor = true, bool supportsSize = true)
     {
+        // Hidden progress still carries the roulette's text settings. For older
+        // add-ons omit unsupported fields, including the empty colour placeholder.
+        string FrameLine(string id, string position, string content)
+        {
+            var color = supportsColor && settings.GameTextRgb is int rgb and >= 0 and <= 0xFFFFFF
+                ? rgb.ToString("X6", CultureInfo.InvariantCulture) : "";
+            if (supportsSize && settings.GameTextSize != VotingTextSize.Normal)
+                return VotingGameWire.Line("VOTING_HUD", id, position, content, color,
+                    ((int)settings.GameTextSize).ToString(CultureInfo.InvariantCulture));
+            return color.Length == 0 ? VotingGameWire.Line("VOTING_HUD", id, position, content)
+                : VotingGameWire.Line("VOTING_HUD", id, position, content, color);
+        }
+
         if (!settings.ShowGameHud || source is not { IsActive: true } || source.Phase is VotingPhase.Draft or VotingPhase.Paused ||
             source.Phase == VotingPhase.Drawn && (source.DeliveryAccepted || source.DeliveryCancelled))
-            return VotingGameWire.Line("VOTING_HUD", new string('0', 32), "hidden", "");
-        return VotingGameWire.Line("VOTING_HUD", VotingGameWire.Id(source.Id),
+            return FrameLine(new string('0', 32), "hidden", "");
+        return FrameLine(VotingGameWire.Id(source.Id),
             "xy," + settings.GameHudX.ToString(CultureInfo.InvariantCulture) + "," + settings.GameHudY.ToString(CultureInfo.InvariantCulture),
             string.Join('\n', ContentLines(source, settings, now)));
     }

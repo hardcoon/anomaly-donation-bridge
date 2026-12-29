@@ -1,5 +1,5 @@
 local C = {
-	ADDON_VERSION = "1.0.205", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
+	ADDON_VERSION = "1.0.207", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
 	RETRY_MS = 1000, LOAD_GRACE_MS = 1500, MAX_EVENTS = 8,
 	RECENT_LIMIT = 256, CATALOG_RECORDS_PER_UPDATE = 32
 }
@@ -206,7 +206,11 @@ local function capability_ids(supported)
 	if anomaly_donation_bridge_voting and type(anomaly_donation_bridge_voting.supported)=="function" and
 		anomaly_donation_bridge_voting.supported() then result[#result+1]="voting_game_ui_v1" end
 	if anomaly_donation_bridge_voting and type(anomaly_donation_bridge_voting.hud_supported)=="function" and
-		anomaly_donation_bridge_voting.hud_supported() then result[#result+1]="voting_hud_v1" end
+		anomaly_donation_bridge_voting.hud_supported() then
+		result[#result+1]="voting_hud_v1"
+		result[#result+1]="voting_text_color_v1"
+		result[#result+1]="voting_text_size_v1"
+	end
 	if dynamic_catalog_capable() then
 		result[#result + 1] = "dynamic_catalog"
 		result[#result + 1] = "catalog_revision"

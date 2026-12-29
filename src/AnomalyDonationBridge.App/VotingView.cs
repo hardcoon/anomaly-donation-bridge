@@ -111,7 +111,21 @@ public sealed partial class VotingView : UserControl, IDisposable
     private readonly ListBox _commandList = new();
     private readonly CheckBox _automaticDraw = new() { Content = new TextBlock { Text = "Автоматический запуск рулетки по окончании голосования", TextWrapping = TextWrapping.Wrap } };
     private readonly ComboBox _order = new() { MinWidth = 200, ItemsSource = new[] { "По порядку", "Случайно" } };
-    private readonly CheckBox _next = new() { Content = new TextBlock { Text = "Автоматически начинать следующее голосование", TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 14, 0, 20) };
+    private readonly CheckBox _next = new() { Content = new TextBlock { Text = "Автоматически начинать следующее голосование", TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 14, 0, 10) };
+    private readonly TextBox _nextDelay = new() { Width = 96, MaxLength = 10, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly VotingTextColorPicker _gameTextColor = new();
+    private readonly ComboBox _gameTextSize = new()
+    {
+        Width = 178, SelectedValuePath = "Key", DisplayMemberPath = "Value",
+        ItemsSource = new Dictionary<VotingTextSize, string>
+        {
+            [VotingTextSize.Small] = "14 · Мелкий",
+            [VotingTextSize.Normal] = "16 · Обычный",
+            [VotingTextSize.Medium] = "18 · Увеличенный",
+            [VotingTextSize.Large] = "25 · Крупный",
+            [VotingTextSize.ExtraLarge] = "32 · Очень крупный"
+        }
+    };
     private readonly CheckBox _gameHud = new() { Content = "Показывать прогресс голосования в игре", Margin = new Thickness(0, 12, 0, 12) };
     private readonly Button _gameHudEdit = new() { Content = "Редактировать положение", Height = 36, MinWidth = 190 };
     private readonly ComboBox _gameHudFormat = new() { MinWidth = 170, ItemsSource = new[] { "Проценты", "Сумма", "Таймер" } };
@@ -158,7 +172,7 @@ public sealed partial class VotingView : UserControl, IDisposable
         Background = Brushes.Transparent;
         SetResourceReference(ForegroundProperty, "TextBrush");
         Content = Build(hostPlayerSeparately);
-        foreach (var box in new[] { _target, _minutes, _youTubeWeight }) box.TextChanged += (_, _) => Dirty();
+        foreach (var box in new[] { _target, _minutes, _youTubeWeight, _nextDelay }) box.TextChanged += (_, _) => Dirty();
         foreach (var check in new[] { _donationVotes, _youTubeVotes, _youTubeChange })
         { check.Checked += (_, _) => Dirty(); check.Unchecked += (_, _) => Dirty(); }
         _currency.SelectionChanged += (_, _) => Dirty();
@@ -237,6 +251,8 @@ public sealed partial class VotingView : UserControl, IDisposable
         _gameHud.Checked += (_, _) => Dirty(); _gameHud.Unchecked += (_, _) => Dirty();
         _gameHudCommands.Checked += (_, _) => Dirty(); _gameHudCommands.Unchecked += (_, _) => Dirty();
         _gameHudTemplateNames.Checked += (_, _) => Dirty(); _gameHudTemplateNames.Unchecked += (_, _) => Dirty();
+        _gameTextColor.Changed += Dirty;
+        _gameTextSize.SelectionChanged += (_, _) => Dirty();
         _gameHudEdit.Click += async (_, _) => await RunAsync(EditHudPositionAsync);
         _gameHudFormat.SelectionChanged += (_, _) => Dirty();
         _rows.CollectionChanged += (_, _) => Dirty();
@@ -287,6 +303,13 @@ public sealed partial class VotingView : UserControl, IDisposable
         panel.Children.Add(_automaticDraw);
         panel.Children.Add(_winnerAuto);
         panel.Children.Add(_next);
+        var delay = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
+        const string delayLabel = "Задержка между голосованиями, сек.";
+        System.Windows.Automation.AutomationProperties.SetName(_nextDelay, delayLabel);
+        DockPanel.SetDock(_nextDelay, Dock.Right);
+        delay.Children.Add(_nextDelay);
+        delay.Children.Add(new TextBlock { Text = delayLabel, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(delay);
         var hud = new StackPanel();
         hud.Children.Add(Heading("Прогресс в игре и OBS"));
         _gameHud.Margin = new Thickness(0, 14, 0, 14); hud.Children.Add(_gameHud);
@@ -296,6 +319,13 @@ public sealed partial class VotingView : UserControl, IDisposable
         hudFields.Children.Add(field);
         _gameHudEdit.VerticalAlignment = VerticalAlignment.Bottom; hudFields.Children.Add(_gameHudEdit);
         hud.Children.Add(hudFields);
+        hud.Children.Add(_gameTextColor);
+        var fontRow = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        const string fontLabel = "Размер шрифта в игре";
+        System.Windows.Automation.AutomationProperties.SetName(_gameTextSize, fontLabel);
+        fontRow.Children.Add(new TextBlock { Text = fontLabel, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 5, 16, 5) });
+        fontRow.Children.Add(_gameTextSize);
+        hud.Children.Add(fontRow);
         _gameHudCommands.Margin = new Thickness(0, 14, 0, 0); hud.Children.Add(_gameHudCommands);
         hud.Children.Add(_gameHudTemplateNames);
         _obs.Margin = new Thickness(0, 16, 0, 0); _obs.HorizontalAlignment = HorizontalAlignment.Left; hud.Children.Add(_obs);
@@ -666,6 +696,9 @@ public sealed partial class VotingView : UserControl, IDisposable
         _rows.Clear(); foreach (var option in round.Options) AddRow(option);
         var automation = _runtime.Voting.Automation; _automaticDraw.IsChecked = automation.AutomaticDraw;
         _next.IsChecked = automation.AutoNextCollection; _order.SelectedIndex = automation.Order == VotingSequenceOrder.Random ? 1 : 0;
+        _nextDelay.Text = automation.NextDelaySeconds.ToString(CultureInfo.InvariantCulture);
+        _gameTextColor.Select(automation.GameTextRgb);
+        _gameTextSize.SelectedValue = automation.GameTextSize;
         _winnerAuto.IsChecked = automation.AutomaticWinnerEffect;
         _gameHud.IsChecked = automation.ShowGameHud; _gameHudCommands.IsChecked = automation.ShowGameHudCommands;
         _gameHudTemplateNames.IsChecked = automation.ShowGameHudTemplateNames;
@@ -692,6 +725,11 @@ public sealed partial class VotingView : UserControl, IDisposable
                 {
                     var automation = _runtime.Voting.Automation; automation.AutomaticDraw = _automaticDraw.IsChecked == true;
                     automation.AutoNextCollection = _next.IsChecked == true; automation.Order = _order.SelectedIndex == 1 ? VotingSequenceOrder.Random : VotingSequenceOrder.InOrder;
+                    if (!int.TryParse(_nextDelay.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
+                        throw new InvalidOperationException("Введите задержку в целых секундах от 0.");
+                    automation.NextDelaySeconds = seconds;
+                    automation.GameTextRgb = _gameTextColor.SelectedRgb;
+                    if (_gameTextSize.SelectedValue is VotingTextSize size) automation.GameTextSize = size;
                     automation.AutomaticWinnerEffect = _winnerAuto.IsChecked == true;
                     automation.ShowGameHud = _gameHud.IsChecked == true; automation.ShowGameHudCommands = _gameHudCommands.IsChecked == true;
                     automation.ShowGameHudTemplateNames = _gameHudTemplateNames.IsChecked == true;
@@ -915,6 +953,8 @@ public sealed partial class VotingView : UserControl, IDisposable
             VotingPhase.Drawn => _runtime.VotingDrawingCollectionId == round.CollectionId ? "Идёт розыгрыш" : "Победитель · " + round.Winner?.Command,
             _ => "Ожидает настройки"
         };
+        if (active is not null && _runtime.Voting.NextVoteCountdown(_profileId, now) is { } wait)
+            _playerState.Text = $"Следующее голосование через {Math.Ceiling(wait.TotalSeconds)} с";
         _playerState.SetResourceReference(TextBlock.ForegroundProperty, active is null ? "MutedBrush" : "GoodBrush");
         if (round is null)
         {
@@ -977,6 +1017,8 @@ public sealed partial class VotingView : UserControl, IDisposable
         _automationStatus.Text = active is null ? "Голосования выключены. Включите нужное голосование на его странице." : "Активно: " + active.Title;
         _automationStatus.SetResourceReference(TextBlock.ForegroundProperty, active is null ? "MutedBrush" : "GoodBrush");
         _automaticDraw.IsEnabled = _order.IsEnabled = _next.IsEnabled = _winnerAuto.IsEnabled = canUse;
+        _nextDelay.IsEnabled = canUse && _next.IsChecked == true;
+        _gameTextColor.IsEnabled = _gameTextSize.IsEnabled = canUse;
         _gameHudTemplateNames.IsEnabled = canUse && _gameHud.IsChecked == true && _gameHudCommands.IsChecked == true;
         if (error.Length > 0) _saveProblem.Text = error;
         ApplyPanelLayout();

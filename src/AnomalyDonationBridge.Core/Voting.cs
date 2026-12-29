@@ -9,6 +9,7 @@ public enum VotingCondition { All, Any }
 public enum VotingSequenceOrder { InOrder, Random }
 public enum VotingHudPosition { Left, Right, Top, Bottom }
 public enum VotingHudFormat { Percent, Amount, Timer }
+public enum VotingTextSize { Small = 14, Normal = 16, Medium = 18, Large = 25, ExtraLarge = 32 }
 
 public sealed class VotingAutomation
 {
@@ -16,8 +17,13 @@ public sealed class VotingAutomation
     public bool AutomaticDraw { get; set; } = true;
     public bool AutomaticWinnerEffect { get; set; } = true;
     public bool AutoNextCollection { get; set; } = true;
+    public int NextDelaySeconds { get; set; }
     public VotingSequenceOrder Order { get; set; }
     public bool ShowGameHud { get; set; } = true;
+    // Null leaves the original HUD and roulette colours intact.
+    public const int DefaultHudRgb = 0xBEBEBE;
+    public int? GameTextRgb { get; set; }
+    public VotingTextSize GameTextSize { get; set; } = VotingTextSize.Normal;
     public VotingHudPosition GameHudPosition { get; set; }
     // Normalised top-left coordinates survive resolution/aspect changes.
     public decimal GameHudX { get; set; } = .02m;
@@ -26,8 +32,9 @@ public sealed class VotingAutomation
     public bool ShowGameHudCommands { get; set; } = true;
     public bool ShowGameHudTemplateNames { get; set; }
     public VotingAutomation Clone() => new() { Enabled = Enabled, AutomaticDraw = AutomaticDraw,
-        AutoNextCollection = AutoNextCollection, Order = Order, AutomaticWinnerEffect = AutomaticWinnerEffect,
-        ShowGameHud = ShowGameHud, GameHudPosition = GameHudPosition, GameHudX = GameHudX, GameHudY = GameHudY,
+        AutoNextCollection = AutoNextCollection, NextDelaySeconds = NextDelaySeconds, Order = Order, AutomaticWinnerEffect = AutomaticWinnerEffect,
+        ShowGameHud = ShowGameHud, GameTextRgb = GameTextRgb, GameTextSize = GameTextSize,
+        GameHudPosition = GameHudPosition, GameHudX = GameHudX, GameHudY = GameHudY,
         GameHudFormat = GameHudFormat, ShowGameHudCommands = ShowGameHudCommands,
         ShowGameHudTemplateNames = ShowGameHudTemplateNames };
 }
@@ -96,6 +103,7 @@ public sealed class VotingRound
     public bool DeliveryCancelled { get; set; }
     public bool GamePresentationRequired { get; set; }
     public bool GamePresentationCompleted { get; set; }
+    public DateTimeOffset? GamePresentationCompletedAt { get; set; }
     public bool GamePresentationAutomaticEffect { get; set; }
     public string DeliveryNote { get; set; } = string.Empty;
     public string Notice { get; set; } = string.Empty;
@@ -121,6 +129,7 @@ public sealed class VotingRound
         Generation = Generation.Clone(),
         WinnerFraction = WinnerFraction, DeliveryAccepted = DeliveryAccepted, DeliveryCancelled = DeliveryCancelled,
         GamePresentationRequired = GamePresentationRequired, GamePresentationCompleted = GamePresentationCompleted,
+        GamePresentationCompletedAt = GamePresentationCompletedAt,
         GamePresentationAutomaticEffect = GamePresentationAutomaticEffect,
         FrozenWinner = FrozenWinner?.Clone(), FrozenOptions = FrozenOptions.Select(option => option.Clone()).ToList(),
         FrozenTotal = FrozenTotal, FrozenCurrency = FrozenCurrency, FrozenTitle = FrozenTitle,
@@ -316,7 +325,8 @@ public sealed partial class VotingCoordinator(IVotingStore store, Func<DateTimeO
         var document = await store.LoadAsync(token).ConfigureAwait(false);
         if (document.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8) || document.Current is null || document.SeenDonationIds is null || document.ActiveProfileId is null ||
             document.OtherCollections is null || document.CollectionOrder is null || document.Automation is null ||
-            !Enum.IsDefined(document.Automation.Order) || !Enum.IsDefined(document.Automation.GameHudPosition) ||
+            document.Automation.NextDelaySeconds < 0 || document.Automation.GameTextRgb is < 0 or > 0xFFFFFF ||
+            !Enum.IsDefined(document.Automation.GameTextSize) || !Enum.IsDefined(document.Automation.Order) || !Enum.IsDefined(document.Automation.GameHudPosition) ||
             !Enum.IsDefined(document.Automation.GameHudFormat) || document.Automation.GameHudX is < 0 or > 1 ||
             document.Automation.GameHudY is < 0 or > 1 || document.OtherCollections.Count > 9999)
             throw new InvalidDataException("Неизвестная версия или повреждённый файл voting.json.");
@@ -476,6 +486,9 @@ public sealed partial class VotingCoordinator(IVotingStore store, Func<DateTimeO
 
     public Task SaveAutomationAsync(VotingAutomation automation, CancellationToken token = default) => MutateAsync(document =>
     {
+        if (automation.NextDelaySeconds < 0) throw new InvalidOperationException("Задержка не может быть отрицательной.");
+        if (automation.GameTextRgb is < 0 or > 0xFFFFFF) throw new InvalidOperationException("Некорректный цвет текста голосования.");
+        if (!Enum.IsDefined(automation.GameTextSize)) throw new InvalidOperationException("Неизвестный размер шрифта голосования.");
         if (!Enum.IsDefined(automation.Order)) throw new InvalidOperationException("Неизвестный порядок голосований.");
         if (!Enum.IsDefined(automation.GameHudPosition) || !Enum.IsDefined(automation.GameHudFormat))
             throw new InvalidOperationException("Неизвестный формат или положение игрового прогресса.");
@@ -665,6 +678,7 @@ public sealed partial class VotingCoordinator(IVotingStore store, Func<DateTimeO
             round.Phase = VotingPhase.Drawn; round.DrawnAt = _now();
             round.GamePresentationRequired = requireGamePresentation;
             round.GamePresentationCompleted = false;
+            round.GamePresentationCompletedAt = null;
             round.GamePresentationAutomaticEffect = automaticEffect;
             FreezeResult(round);
             round.Notice = "Победитель сохранён. Повторный розыгрыш запрещён.";
@@ -690,6 +704,7 @@ public sealed partial class VotingCoordinator(IVotingStore store, Func<DateTimeO
         if (round.Phase != VotingPhase.Drawn || !round.GamePresentationRequired)
             throw new InvalidOperationException("Нет ожидающей игровой рулетки.");
         round.GamePresentationCompleted = true;
+        round.GamePresentationCompletedAt = _now();
         if (!round.DeliveryCancelled) round.DeliveryNote = "Игровая рулетка закрыта; победитель ожидает отправки в очередь.";
         return true;
     }, token);
@@ -791,10 +806,36 @@ public sealed partial class VotingCoordinator(IVotingStore store, Func<DateTimeO
     private static VotingRound? AutomaticPredecessor(VotingDocument document, string profileId, DateTimeOffset now)
     {
         if (!document.Automation.Enabled || !document.Automation.AutoNextCollection) return null;
-        return AllCollections(document).FirstOrDefault(round => round.IsActive && !round.SuccessorStarted &&
-            round.ProfileId == profileId && (round.Phase == VotingPhase.Failed || round.Phase == VotingPhase.Drawn &&
-                (!round.GamePresentationRequired || round.GamePresentationCompleted) &&
-                (round.DrawnAt is null || now >= round.DrawnAt.Value.AddSeconds(7))));
+        return AllCollections(document).FirstOrDefault(round => round.ProfileId == profileId &&
+            AutoNextWait(round, document.Automation.NextDelaySeconds, now) <= TimeSpan.Zero);
+    }
+
+    // Use persisted timestamps, so a restart or a long manual roulette cannot shorten the pause.
+    private static TimeSpan? AutoNextWait(VotingRound round, int seconds, DateTimeOffset now)
+    {
+        if (!round.IsActive || round.SuccessorStarted) return null;
+        var delay = TimeSpan.FromSeconds(seconds);
+        if (round.Phase == VotingPhase.Failed)
+            return round.ClosedAt is { } closed ? delay - (now - closed) : TimeSpan.Zero;
+        if (round.Phase != VotingPhase.Drawn || round.GamePresentationRequired && !round.GamePresentationCompleted)
+            return null;
+
+        // Preserve the existing seven-second minimum for the draw. A manual
+        // Apply can come much later, so count the pause from the actual close.
+        var drawWait = round.DrawnAt is { } drawn ? TimeSpan.FromSeconds(7) - (now - drawn) : TimeSpan.Zero;
+        if (round.GamePresentationCompletedAt is not { } finished) return drawWait + delay;
+        var pauseWait = delay - (now - finished);
+        return pauseWait > drawWait ? pauseWait : drawWait;
+    }
+
+    public TimeSpan? NextVoteCountdown(string profileId, DateTimeOffset now)
+    {
+        var document = Volatile.Read(ref _document);
+        if (document.Automation is not { Enabled: true, AutoNextCollection: true, NextDelaySeconds: > 0 }) return null;
+        var active = AllCollections(document).FirstOrDefault(item => item.IsActive && item.ProfileId == profileId);
+        if (active is null || AutoNextWait(active, document.Automation.NextDelaySeconds, now) is not { } wait ||
+            wait <= TimeSpan.Zero || !SequenceCandidates(document, profileId, active.CollectionId, skipCurrent: false).Any()) return null;
+        return wait;
     }
 
     private IEnumerable<VotingRound> SequenceCandidates(VotingDocument document, string profileId,
@@ -872,6 +913,7 @@ public sealed partial class VotingCoordinator(IVotingStore store, Func<DateTimeO
 
     private static void ClearFrozenResult(VotingRound round)
     { round.FrozenWinner = null; round.FrozenOptions.Clear(); round.FrozenTotal = 0; round.FrozenCurrency = round.FrozenTitle = string.Empty; round.SuccessorStarted = false;
+      round.GamePresentationCompletedAt = null;
       round.GamePresentationRequired = round.GamePresentationCompleted = round.GamePresentationAutomaticEffect = false; }
 
     private static void Pause(VotingRound round, DateTimeOffset now)

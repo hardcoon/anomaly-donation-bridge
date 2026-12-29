@@ -21,7 +21,9 @@ public sealed partial class BridgeRuntime
             { _lastVotingHudFrame = null; return; }
             var now = DateTimeOffset.UtcNow;
             var round = ActiveVotingRound;
-            var frame = VotingGameHud.Frame(round, Voting.Automation, now);
+            var supportsColor = VotingHudTransportForTests is not null || _gameServer.Capabilities.SupportsCapability(VotingGameHud.ColorCapability);
+            var supportsSize = VotingHudTransportForTests is not null || _gameServer.Capabilities.SupportsCapability(VotingGameHud.SizeCapability);
+            var frame = VotingGameHud.Frame(round, Voting.Automation, now, supportsColor, supportsSize);
             if (frame == _lastVotingHudFrame && now - _lastVotingHudSent < TimeSpan.FromSeconds(2)) return;
             try
             {

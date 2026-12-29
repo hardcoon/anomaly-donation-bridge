@@ -38,6 +38,29 @@ internal static partial class Program
         Equal("xy,0.02,0.35", hudFields[2], "default HUD normalised desktop coordinates");
         True(hudFields[3].Contains("40%") && hudFields[3].Contains("!долг  75%"), "game HUD carries a character bar and per-command proportions");
         True(!hudFields[3].Contains("Отряд") && !hudFields[3].Contains("\n\n"), "Existing HUD stays compact without template names");
+        hudSettings.GameTextRgb = 0x00A0FF;
+        var colored = VotingGameHud.Frame(hudRound, hudSettings, DateTimeOffset.UtcNow).Split('\t');
+        True(hudFields.Length == 4 && colored.Length == 5 && colored[4] == "00A0FF" &&
+            PipeProtocol.PercentDecode(colored[3]) == hudFields[3], "RGB has six digits and never modifies a vote caption");
+        True(VotingGameHud.Frame(hudRound, hudSettings, DateTimeOffset.UtcNow, supportsColor: false).Split('\t').Length == 4,
+            "Older add-ons receive the original HUD frame");
+        hudSettings.GameTextSize = VotingTextSize.Large;
+        Equal(5, VotingGameHud.Frame(hudRound, hudSettings, DateTimeOffset.UtcNow, supportsSize: false).Split('\t').Length,
+            "Colour-only add-on keeps receiving colour when the user changes font size");
+        True(VotingGameHud.Frame(null, hudSettings, DateTimeOffset.UtcNow).EndsWith("\thidden\t\t00A0FF\t25", StringComparison.Ordinal),
+            "Hidden HUD still sizes the roulette");
+        hudSettings.GameTextRgb = null;
+        foreach (var size in Enum.GetValues<VotingTextSize>())
+        {
+            hudSettings.GameTextSize = size;
+            var frame = VotingGameHud.Frame(hudRound, hudSettings, DateTimeOffset.UtcNow).Split('\t');
+            True(size == VotingTextSize.Normal ? frame.Length == 4 :
+                frame.Length == 6 && frame[4] == "" && frame[5] == ((int)size).ToString(CultureInfo.InvariantCulture),
+                "Size works with the original colours");
+            True(17 * VotingGameHud.RowHeight("command", size) + 5 * VotingGameHud.RowHeight("", size) <= 768,
+                "The full six-option HUD fits at every font size");
+        }
+        hudSettings.GameTextSize = VotingTextSize.Normal;
         hudSettings.ShowGameHudTemplateNames = true;
         var namedLines = VotingGameHud.ContentLines(hudRound, hudSettings, DateTimeOffset.UtcNow);
         True(namedLines.TakeLast(5).SequenceEqual(new[] { "!долг  75%", "Отряд Долга", "", "!свобода  25%", "Отряд Свободы" }),

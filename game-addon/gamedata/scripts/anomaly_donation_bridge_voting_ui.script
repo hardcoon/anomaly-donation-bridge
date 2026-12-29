@@ -28,6 +28,22 @@ function geometry(width,height)
         legend_x=512+(86*scale+18)*k,legend_y=384-80*scale,legend_w=legend_width,legend_h=330,
         legend_node="legend_"..tostring(legend_width)}
 end
+-- Use stock fonts without modifying the global font manager. Arial 14 is
+-- available via XML only, so keep its hidden source on the owning window.
+local function vote_font(window,size)
+    if size==14 then
+        if not window.small_source then
+            local xml=CScriptXmlInit();xml:ParseFile("anomaly_donation_bridge_voting.xml")
+            window.small_source=xml:InitTextWnd("voting_small",window)
+            window.small_source:Show(false)
+        end
+        return window.small_source:GetFont()
+    end
+    if size==18 and type(GetFontLetterica18Russian)=="function" then return GetFontLetterica18Russian() end
+    if size==25 and type(GetFontLetterica25)=="function" then return GetFontLetterica25() end
+    if size==32 and type(GetFontGraffiti32Russian)=="function" then return GetFontGraffiti32Russian() end
+    return GetFontLetterica16Russian()
+end
 function ensure_class()
     if adb_voting_window then return end
     class "adb_voting_window" (CUIScriptWnd)
@@ -38,8 +54,8 @@ function ensure_class()
         self.x=512-110*self.scale*self.k;self.y=384-80*self.scale
         self.segments={};self.odds={};self.legend_rows={};self.legend_windows={};self.legend_items={}
         local s=logic().snapshot()
+        self.text_labels={};self.text_color=logic().voting_text_color()
         self.heading=self:Label(20,-34,180,22,s.title,0xffffedb3)
-        if type(GetFontGraffiti22Russian)=="function" then self.heading:SetFont(GetFontGraffiti22Russian()) end
         -- Original casino material UV-repacked into radial strips, not flat ink.
         for index=0,359 do
             local angle=(index+.5)*math.pi/180
@@ -103,7 +119,8 @@ function ensure_class()
             label:SetWndPos(v(x+(index==1 and .7*self.k or 0),y+(index==1 and .7 or 0)));label:SetWndSize(v(w,h))
             label:SetFont(font or GetFontLetterica16Russian());label:SetTextComplexMode(complex);label:SetTextAlignment(alignment)
             label:SetVTextAlignment(complex and 0 or 1);label:SetEllipsis(not complex)
-            label:SetTextColor(index==1 and 0xff000000 or color)
+            label:SetTextColor(index==1 and 0xff000000 or self.text_color or color)
+            if index==2 then self.text_labels[#self.text_labels+1]={label=label,original=color}end
             label:SetText(native(value));labels[index]=label
         end
         return {
@@ -142,29 +159,66 @@ function ensure_class()
             swatch:InitTexture("adb_roulette_pixel");swatch:SetStretchTexture(true)
             swatch:SetTextureColor(colors[(index-1)%#colors+1])
             local title=self:Text(row,text_x,padding,text_width,1,option.title,0xfff2eadb,0,true)
-            local title_height=title:Measure()
-            local odds=self:Text(row,text_x,padding+title_height+6,text_width,1,string.format("%.1f%%",share*100),0xffffedb3,0,false)
-            local odds_height=odds:Measure()
-            -- The casino glow/border has an inset even after cropping. Reserve
-            -- it proportionally so large fonts/long names stay INSIDE the skin.
-            local height=math.max(64,(2*padding+title_height+6+odds_height)/.88)
-            local inner_padding=padding+.06*height
-            title:Box(text_x,inner_padding,text_width,title_height)
-            odds:Box(text_x,inner_padding+title_height+6,text_width,odds_height)
-            swatch:SetWndPos(v(12*self.k,inner_padding+3))
-            row:SetWndSize(v(width,height));background:SetWndSize(v(width,height))
-            self.legend:AddWindow(row,false)
+            local odds=self:Text(row,text_x,padding,text_width,1,string.format("%.1f%%",share*100),0xffffedb3,0,false)
             -- AddWindow has NO luabind adopt policy (unlike AttachChild).
             -- Lua alone owns the row, the pad does NOT auto-delete it. Retain
             -- it through the parent's lifetime, avoiding both early GC and a
             -- second deletion when the scroll view and Lua are later collected.
             self.legend_windows[index]=row
             self.legend_rows[index]=background
-            self.legend_items[index]={row=row,background=background,title=title,odds=odds,height=height}
+            self.legend_items[index]={row=row,background=background,title=title,odds=odds,swatch=swatch}
         end
+    end
+    function adb_voting_window:ApplyTextSize(size)
+        local font=vote_font(self,size)
+        local heading=font
+        if (size==16 or size==18) and type(GetFontGraffiti22Russian)=="function" then heading=GetFontGraffiti22Russian() end
+        self.heading:SetFont(heading)
+        self.legend_heading:SetFont(font)
+        local h=math.max(22,self.legend_heading:Measure())
+        self.legend_heading:Box(self.layout.legend_x,self.layout.legend_y-h-8,self.layout.legend_w,h)
+        -- A fixed sector or Apply button may be smaller than the selected
+        -- font. Fit only these short labels, without shrinking the list.
+        local function fit(label)
+            local c=label.controls[2]
+            local w,h=c:GetWidth(),c:GetHeight()
+            label:SetFont(font)
+            if size<=16 then return end
+            c:AdjustWidthToText();c:AdjustHeightToText()
+            local fits=c:GetWidth()<=w and c:GetHeight()<=h
+            c:SetWndSize(v(w,h))
+            if not fits then label:SetFont(GetFontLetterica16Russian())end
+        end
+        fit(self.button_caption)
+        for _,item in ipairs(self.odds)do fit(item.label)end
+        -- Each scroll row is Lua-owned. Reattach after measurement so the
+        -- native scroll pad recalculates offsets for all following rows.
+        if self.text_size then self.legend:Clear() end
+        local width,padding=self.layout.legend_w-20*self.k,12
+        local text_x=26*self.k;local text_width=width-text_x-12*self.k
+        for _,item in ipairs(self.legend_items)do
+            item.title:SetFont(font);item.odds:SetFont(font)
+            local title_height,odds_height=item.title:Measure(),item.odds:Measure()
+            local height=math.max(64,(2*padding+title_height+6+odds_height)/.88)
+            local inner_padding=padding+.06*height
+            item.title:Box(text_x,inner_padding,text_width,title_height)
+            item.odds:Box(text_x,inner_padding+title_height+6,text_width,odds_height)
+            item.swatch:SetWndPos(v(12*self.k,inner_padding+3))
+            item.row:SetWndSize(v(width,height));item.background:SetWndSize(v(width,height))
+            item.height=height
+            self.legend:AddWindow(item.row,false)
+        end
+        self.text_size=size
     end
     function adb_voting_window:Sync()
         local state=logic().view();if not state then return end
+        local size=logic().voting_text_size()
+        if self.text_size~=size then self:ApplyTextSize(size)end
+        local color=logic().voting_text_color()
+        if self.text_color~=color then
+            self.text_color=color
+            for _,item in ipairs(self.text_labels)do item.label:SetTextColor(color or item.original)end
+        end
         self.marker:SetHeading(-state.angle*math.pi/180)
         if self.last_selected~=state.selected then
             if self.last_selected and self.legend_rows[self.last_selected] then skin(self.legend_rows[self.last_selected],false)end
@@ -190,8 +244,7 @@ function ensure_class()
     function adb_voting_window:Close() return false end
 end
 
--- Non-modal text HUD. Same Letterica16 and eight black outline
--- offsets as companion V2 nicknames; unlike names, every line is left aligned.
+-- Non-modal text HUD with eight black outline offsets and left-aligned text.
 HUD=nil
 local hud_retired={}
 local hud_resume_frame=0
@@ -233,7 +286,6 @@ local function hud_class()
         CUIScriptWnd.Update(self)
     end
 end
-local function hud_row_height(line)return line=="" and 8 or 20 end
 function update_hud(payload)
     local frame=hud_frame()
     for i=#hud_retired,1,-1 do if frame>=hud_retired[i].frame then table.remove(hud_retired,i)end end
@@ -246,13 +298,23 @@ function update_hud(payload)
     local hud=get_hud();if not hud then hide_hud();return end
     if not HUD then hud_class();HUD=adb_voting_progress_hud();hud:AddDialogToRender(HUD);HUD:Show(true)end
     local d=device();local aspect=(d.height/d.width)/(768/1024)
-    local width,height=450*aspect,0
-    for _,line in ipairs(payload.lines)do height=height+hud_row_height(line)end
+    local size=logic().voting_text_size()
+    -- The stock UI font textures stop growing at the 1200-line atlas.
+    -- Match VotingGameHud and the desktop preview on high-resolution screens.
+    local scale=math.min(1,1200/d.height)
+    local width,height=math.min(1024,450*size/16*aspect*scale),0
+    local row_height=math.min(36,math.ceil(size*5/4))*scale
+    local gap=math.floor(size/2)*scale
+    for _,line in ipairs(payload.lines)do height=height+(line=="" and gap or row_height)end
+    if height>768 then row_height=row_height*768/height;gap=gap*768/height;height=768 end
     local x,y=18*aspect,(768-height)/2
     if payload.x then x=math.max(0,math.min(1024-width,payload.x*1024));y=math.max(0,math.min(768-height,payload.y*768))
     elseif payload.position=="right" then x=1024-width-18*aspect
     elseif payload.position=="top" then x=(1024-width)/2;y=40
     elseif payload.position=="bottom" then x=(1024-width)/2;y=768-height-48 end
+    x=math.max(0,math.min(1024-width,x));y=math.max(0,math.min(768-height,y))
+    local color=logic().voting_text_color() or 0xffbebebe
+    local font
     local row_y=0
     for index,line in ipairs(payload.lines)do
         local row=HUD.rows[index]
@@ -260,19 +322,27 @@ function update_hud(payload)
         if line~="" and #row.controls==0 then
             for _,offset in ipairs({{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1},{0,0}})do
                 local c=CUITextWnd();c:SetAutoDelete(true);HUD:AttachChild(c)
-                c:SetFont(GetFontLetterica16Russian());c:SetTextAlignment(0);c:SetTextComplexMode(false)
-                c:SetTextColor(#row.controls==8 and 0xffbebebe or 0xff000000)
+                c:SetTextAlignment(0);c:SetTextComplexMode(false);c:SetEllipsis(true)
+                if #row.controls<8 then c:SetTextColor(0xff000000)end
                 row.controls[#row.controls+1]={control=c,dx=offset[1],dy=offset[2]}
             end
+        end
+        if row.controls[9] and row.size~=size then
+            font=font or vote_font(HUD,size)
+            for _,item in ipairs(row.controls)do item.control:SetFont(font)end
+            row.size=size
+        end
+        if row.controls[9] and row.color~=color then
+            row.controls[9].control:SetTextColor(color);row.color=color
         end
         if row.text~=line then
             row.text=line;for _,item in ipairs(row.controls)do item.control:SetText(native(line))end
         end
         for _,item in ipairs(row.controls)do
             item.control:SetWndPos(v(x+item.dx*aspect,y+row_y+item.dy))
-            item.control:SetWndSize(v(width,20));item.control:Show(line~="")
+            item.control:SetWndSize(v(width,row_height));item.control:Show(line~="")
         end
-        row_y=row_y+hud_row_height(line)
+        row_y=row_y+(line=="" and gap or row_height)
     end
     for index=#payload.lines+1,#HUD.rows do for _,item in ipairs(HUD.rows[index].controls)do item.control:Show(false)end end
 end

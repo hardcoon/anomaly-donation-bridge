@@ -107,10 +107,22 @@ local function refresh_hud()
         if type(printf)=="function" then printf("[ADB voting] Progress HUD: %s",hud_error)end
     end
 end
+local text_color,text_size=nil,16
+local sizes={["14"]=14,["16"]=16,["18"]=18,["25"]=25,["32"]=32}
+function voting_text_color() return text_color end
+function voting_text_size() return text_size end
 local function receive_hud(fields)
-    if #fields~=4 or not id(fields[2]) then return true end
+    if #fields<4 or #fields>6 or not id(fields[2]) then return true end
     if hud_loading then return true end
+    local size=sizes[fields[6] or "16"]
+    if not size then return true end
+    local color
+    if #fields==5 or #fields==6 and fields[5]~="" then
+        if type(fields[5])~="string" or not fields[5]:match("^%x%x%x%x%x%x$") then return true end
+        color=0xff000000+tonumber(fields[5],16)
+    end
     if fields[3]=="hidden" and fields[4]=="" then
+        text_color,text_size=color,size
         hud_payload=nil;hud_received=now();refresh_hud();return true
     end
     local x,y=fields[3]:match("^xy,(%d+%.?%d*),(%d+%.?%d*)$")
@@ -124,6 +136,7 @@ local function receive_hud(fields)
         lines[#lines+1]=line
     end
     if #lines<2 or lines[1]=="" or lines[2]=="" then return true end
+    text_color,text_size=color,size
     hud_payload={position=fields[3],x=x,y=y,lines=lines};hud_received=now();refresh_hud();return true
 end
 function is_active() return active~=nil end

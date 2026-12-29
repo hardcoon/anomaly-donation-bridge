@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <w>
+  <voting_small x="0" y="0" width="1" height="1"><text font="arial_14"/></voting_small>
   <legend_120 x="0" y="0" width="120" height="330" right_ident="0" left_ident="0" top_indent="0" bottom_indent="0" vert_interval="8" always_show_scroll="0" />
   <legend_144 x="0" y="0" width="144" height="330" right_ident="0" left_ident="0" top_indent="0" bottom_indent="0" vert_interval="8" always_show_scroll="0" />
   <legend_160 x="0" y="0" width="160" height="330" right_ident="0" left_ident="0" top_indent="0" bottom_indent="0" vert_interval="8" always_show_scroll="0" />

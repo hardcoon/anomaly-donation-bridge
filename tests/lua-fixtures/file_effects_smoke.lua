@@ -827,10 +827,11 @@ assert(parameters_handler.can_execute(parameters_context, {
 }) == true)
 assert(select(1, parameters_handler.execute(parameters_context)) == "executed")
 assert(boost_values.max_weight == 75 and boost_values.max_walk_weight == 85 and
-	boost_values.jump_speed == 10 and math.abs(boost_values.sprint_koef - 1.8) < 0.0001 and
+	boost_values.jump_speed == 10 and boost_values.sprint_koef == 1.2 and
 	math.abs(boost_values.run_coef - 1.65) < 0.0001)
 assert(type(persisted_actor_values.adb_actor_parameters_v1) == "table" and
 	persisted_actor_values.adb_actor_parameters_v1.version == 2 and
+	persisted_actor_values.adb_actor_parameters_v1.target.base_run_coef == 1.1 and
 	persisted_actor_values.adb_actor_parameters_v1.target.max_health == nil)
 boost_values.max_weight, boost_values.max_walk_weight, boost_values.jump_speed = 50, 60, 5
 boost_values.sprint_koef, boost_values.run_coef = 1.2, 1.1
@@ -841,25 +842,53 @@ assert(boost_values.max_weight == 75 and boost_values.max_walk_weight == 85 and
 assert(pda_messages[#pda_messages] == anomaly_donation_bridge_common.game_text_cp1251(
 	"Прыжок 100%, скорость 50%, вес 25 кг."))
 
--- Permanent changes may be triggered repeatedly, but must stop growing at
--- the same ceiling instead of eventually breaking movement physics.
-local legacy_parameters_context = { actor = boost_actor }
-assert(parameters_handler.can_execute(legacy_parameters_context, {
-	jump_percent = "0", speed_percent = "300", carry_weight_kg = "0"
-}) == true)
-local legacy_parameters_status, legacy_parameters_detail =
-	parameters_handler.execute(legacy_parameters_context)
-assert(legacy_parameters_status == "executed" and
-	legacy_parameters_detail:find("speed_capped", 1, true))
-assert(boost_values.run_coef * boost_values.sprint_koef * 11.5 / 10 <= 13.0001)
-local capped_run, capped_sprint = boost_values.run_coef, boost_values.sprint_koef
-local repeated_parameters_context = { actor = boost_actor }
-assert(parameters_handler.can_execute(repeated_parameters_context, {
-	jump_percent = "0", speed_percent = "300", carry_weight_kg = "0"
-}) == true)
-assert(select(1, parameters_handler.execute(repeated_parameters_context)) == "executed")
-assert(math.abs(boost_values.run_coef - capped_run) < 0.0001 and
-	math.abs(boost_values.sprint_koef - capped_sprint) < 0.0001)
+-- Permanent speed and temporary sprint protection have independent limits.
+do
+	local function apply_permanent(percent)
+		local ctx = {actor=boost_actor}
+		assert(parameters_handler.can_execute(ctx, {jump_percent="0",speed_percent=tostring(percent),carry_weight_kg="0"}))
+		local status, detail = parameters_handler.execute(ctx)
+		assert(status == "executed")
+		return detail:find("speed_capped", 1, true) ~= nil
+	end
+	local function reload()
+		boost_values.run_coef, boost_values.sprint_koef = 2.41, 2.08
+		parameters_handler.on_game_load()
+		parameters_handler.update()
+	end
+	for _,handler in ipairs({boost_handler,parameters_handler}) do
+		for _,n in ipairs({"301","-91"}) do
+			local allowed, status = handler.can_execute({actor=boost_actor}, {speed_percent=n})
+			assert(not allowed and status == "rejected")
+		end
+	end
+	assert(apply_permanent(300) and math.abs(boost_values.run_coef - 4.4) < 0.0001)
+	assert(boost_values.sprint_koef == 1.2)
+	persisted_actor_values.adb_actor_parameters_v1 = nil
+	reload()
+	assert(not apply_permanent(300))
+	assert(math.abs(boost_values.run_coef - 9.64) < 0.0001 and boost_values.sprint_koef == 2.08)
+	reload()
+	assert(math.abs(boost_values.run_coef - 9.64) < 0.0001 and boost_values.sprint_koef == 2.08)
+	assert(apply_permanent(300) and math.abs(boost_values.run_coef - 9.64) < 0.0001)
+	assert(not apply_permanent(-50) and math.abs(boost_values.run_coef - 4.82) < 0.0001)
+	local ctx = {actor=boost_actor,now=20000}
+	assert(boost_handler.can_execute(ctx,{jump_percent="0",speed_percent="300",carry_weight_kg="0",duration_seconds="5"}))
+	assert(boost_handler.execute(ctx) == "executed")
+	assert(boost_values.run_coef * boost_values.sprint_koef * 11.5 / 10 <= 13.0001)
+	boost_handler.update(25000)
+	assert(math.abs(boost_values.run_coef - 4.82) < 0.0001 and boost_values.sprint_koef == 2.08)
+	for _,version in ipairs({1,2}) do
+		persisted_actor_values.adb_actor_parameters_v1 = {version=version,
+			target={run_coef=20,sprint_koef=8,max_weight=50,max_walk_weight=60,jump_speed=5}}
+		reload()
+		assert(boost_values.run_coef * boost_values.sprint_koef * 11.5 / 10 <= 13.0001)
+		assert(persisted_actor_values.adb_actor_parameters_v1.version == 2 and
+			persisted_actor_values.adb_actor_parameters_v1.target.base_run_coef == boost_values.run_coef)
+	end
+	persisted_actor_values.adb_actor_parameters_v1 = nil
+	reload()
+end
 
 -- Timed intoxication is restored after F9 and keeps the original deadline.
 local effect_now_value, drunk_adds, drunk_removes = 1000, 0, 0

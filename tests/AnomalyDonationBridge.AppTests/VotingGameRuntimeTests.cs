@@ -100,6 +100,17 @@ internal static class VotingGameRuntimeTests
         Check(hudFrames.Count == 3 && PipeProtocol.PercentDecode(hudFrames[^1].Split('\t')[2]) == "xy,0.4,0.2" && savedHudSettings.GameHudX == .4m && savedHudSettings.GameHudY == .2m && savedHudSettings.GameHudFormat == VotingHudFormat.Percent &&
             savedHudSettings.ShowGameHud && savedHudSettings.ShowGameHudTemplateNames && runtime.Voting.Snapshot.Total == 250 && (await new JsonPendingDispatchStore(paths).LoadAsync()).Count == 2,
             "Global HUD preferences survive restart and never change funds or pending effects.");
+        automation = runtime.Voting.Automation;
+        automation.GameTextRgb = 0x0099FF;
+        await runtime.Voting.SaveAutomationAsync(automation);
+        await runtime.AdvanceVotingHudAsync();
+        Check(hudFrames.Count == 4 && hudFrames[^1].EndsWith("\t0099FF", StringComparison.Ordinal),
+            "Recolour identical live HUD content without restarting a vote");
+        automation.GameTextSize = VotingTextSize.ExtraLarge;
+        await runtime.Voting.SaveAutomationAsync(automation);
+        await runtime.AdvanceVotingHudAsync();
+        Check(hudFrames.Count == 5 && hudFrames[^1].EndsWith("\t0099FF\t32", StringComparison.Ordinal),
+            "Resize identical live HUD content without restarting a vote");
         await runtime.Voting.SetCollectionActiveAsync(runtime.Voting.Snapshot.CollectionId, false, runtime.Settings.ActiveProfileId);
         await runtime.AdvanceVotingHudAsync();
         Check(hudFrames[^1].Split('\t')[2] == "hidden", "Turning off the active vote must clear the in-game progress.");

@@ -95,6 +95,15 @@ clock=11000;handler.update(clock);assert_base()
 check(encoded==nil and not rawget(_G,STATE).active,"Expiry clears only process memory")
 check(save_writes==0,"Expiry must not write a save")
 
+-- A legacy +300% card stays capped, even after rebuilding the Lua VM.
+reset()
+values.run_coef=2.41;values.sprint_koef=2.08
+check(start(params(0,300,0))=="executed","Legacy sprint boost starts")
+clock=2000;values=copy(defaults);load(true);handler.on_game_load()
+check(11.5*values.run_coef*values.sprint_koef/10<=13.0001,"F9 lost the sprint limit")
+clock=12000;handler.update(clock)
+check(values.run_coef==2.41 and values.sprint_koef==2.08,"Sprint boost lost original coefficients")
+
 reset();start();clock=2000;check(start(params(100,0,10))=="executed","Repeated boost replaces the previous one")
 check(values.max_weight==60 and values.jump_speed==10,"Repeated boosts do not compound temporary baselines")
 clock=12000;handler.update(clock);assert_base()

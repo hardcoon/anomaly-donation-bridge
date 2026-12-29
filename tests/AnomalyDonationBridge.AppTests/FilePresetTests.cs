@@ -300,6 +300,17 @@ internal static class FilePresetTests
             var actorBoost = loader.Load(gameRoot).Presets.Single(p => p.HandlerId == "actor_boost");
             Assert(actorBoost.DisplayName == "Временно изменить параметры героя",
                 "Installed temporary parameters template must not carry the experimental suffix.");
+            foreach (var template in installed.Where(p => p.HandlerId is "actor_boost" or "actor_parameters"))
+            {
+                var runSpeed = template.ParameterDefinitions.Single(p => p.Key == "speed_percent");
+                var temporaryBoost = template.HandlerId == "actor_boost";
+                Assert(runSpeed.Minimum == -90m && runSpeed.Maximum == (temporaryBoost ? 50m : 300m) && runSpeed.DefaultValue == "50",
+                    "Temporary speed must use its original limit and permanent speed its own limit.");
+                var copy = template.CloneAsNewInstance();
+                copy.Parameters["speed_percent"] = "300";
+                new ActionManifestLoader().ApplyPresetsToInstances([copy], [template]);
+                Assert(copy.Parameters["speed_percent"] == (temporaryBoost ? "50" : "300"), "Unexpected speed after refreshing a +300% card.");
+            }
             var oldActorBoost = actorBoost.CloneAsNewInstance();
             oldActorBoost.DisplayName += " (экспериментально)";
             new ActionManifestLoader().ApplyPresetsToInstances([oldActorBoost], [actorBoost]);

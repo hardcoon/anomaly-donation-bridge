@@ -27,15 +27,18 @@ internal sealed class VotingHudPositionWindow : Window
         Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); Topmost = true;
         ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        var lines = VotingGameHud.ContentLines(round, settings, DateTimeOffset.UtcNow); _contentHeight = lines.Sum(VotingGameHud.RowHeight);
-        var text = new StackPanel { Width = 450 };
+        var lines = VotingGameHud.ContentLines(round, settings, DateTimeOffset.UtcNow);
+        var size = settings.GameTextSize;
+        _contentHeight = lines.Sum(line => VotingGameHud.RowHeight(line, size));
+        var text = new StackPanel { Width = VotingGameHud.Width(size) };
+        var foreground = VotingTextColorPicker.BrushFor(settings.GameTextRgb ?? VotingAutomation.DefaultHudRgb);
         foreach (var line in lines)
         {
-            var row = new Grid { Height = VotingGameHud.RowHeight(line) };
-            // Mirror the native HUD's eight black outline offsets and neutral grey.
+            var row = new Grid { Height = VotingGameHud.RowHeight(line, size) };
+            // Mirror the native HUD's eight black outline offsets.
             foreach (var offset in new[] { (-1,-1), (0,-1), (1,-1), (-1,0), (1,0), (-1,1), (0,1), (1,1), (0,0) })
-                row.Children.Add(new TextBlock { Text = line, FontFamily = new FontFamily("Arial"), FontSize = 16,
-                    Foreground = offset == (0,0) ? new SolidColorBrush(Color.FromRgb(190,190,190)) : Brushes.Black,
+                row.Children.Add(new TextBlock { Text = line, FontFamily = new FontFamily("Arial"), FontSize = (int)size,
+                    Foreground = offset == (0,0) ? foreground : Brushes.Black,
                     TextAlignment = TextAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis,
                     RenderTransform = new TranslateTransform(offset.Item1, offset.Item2), IsHitTestVisible = false });
             text.Children.Add(row);
@@ -79,9 +82,11 @@ internal sealed class VotingHudPositionWindow : Window
     private void ResizePreview(System.Drawing.Rectangle screen)
     {
         var dpi = VisualTreeHelper.GetDpi(this);
-        Width = Math.Max(390, 450 * screen.Height / 768d / dpi.DpiScaleX);
-        _preview.Width = 450 * screen.Height / 768d / dpi.DpiScaleX;
-        _preview.Height = _contentHeight * screen.Height / 768d / dpi.DpiScaleY;
+        // The largest stock font atlas is authored for a 1200-line display.
+        var scale = Math.Min(1200, screen.Height) / 768d;
+        _preview.Width = VotingGameHud.Width(_settings.GameTextSize) * scale / dpi.DpiScaleX;
+        _preview.Height = _contentHeight * scale / dpi.DpiScaleY;
+        Width = Math.Max(390, _preview.Width);
     }
 
     private void PlaceInitially()
@@ -89,12 +94,8 @@ internal sealed class VotingHudPositionWindow : Window
         var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Owner ?? this).Handle).Bounds;
         ResizePreview(screen); UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(this);
-        var y = (double)_settings.GameHudY * screen.Height;
-        var above = y + ActualHeight * dpi.DpiScaleY > screen.Height;
-        SetToolbarAbove(above); UpdateLayout();
-        var offset = _preview.TranslatePoint(new Point(), this);
-        Left = (screen.Left + (double)_settings.GameHudX * screen.Width) / dpi.DpiScaleX - offset.X;
-        Top = (screen.Top + y) / dpi.DpiScaleY - offset.Y;
+        // A larger font can make a previously valid bottom-right placement overflow.
+        Place(screen, dpi, new Point(screen.Left + (double)PositionX * screen.Width, screen.Top + (double)PositionY * screen.Height));
     }
 
     private void SetToolbarAbove(bool above)
@@ -107,14 +108,18 @@ internal sealed class VotingHudPositionWindow : Window
     {
         var screen = ScreenBounds(); var origin = _preview.PointToScreen(new Point());
         ResizePreview(screen); UpdateLayout();
-        var dpi = VisualTreeHelper.GetDpi(this);
+        Place(screen, VisualTreeHelper.GetDpi(this), origin);
+    }
+
+    private void Place(System.Drawing.Rectangle screen, DpiScale dpi, Point origin)
+    {
         var size = new Size(_preview.ActualWidth*dpi.DpiScaleX, _preview.ActualHeight*dpi.DpiScaleY);
         var position = Normalise(origin, new Rect(screen.Left,screen.Top,screen.Width,screen.Height),size);
         var y = (double)position.Y*screen.Height;
         SetToolbarAbove(y + ActualHeight*dpi.DpiScaleY > screen.Height); UpdateLayout();
-        var current = _preview.PointToScreen(new Point());
-        Left += (screen.Left+(double)position.X*screen.Width-current.X)/dpi.DpiScaleX;
-        Top += (screen.Top+y-current.Y)/dpi.DpiScaleY;
+        var offset = _preview.TranslatePoint(new Point(), this);
+        Left = (screen.Left + (double)position.X * screen.Width) / dpi.DpiScaleX - offset.X;
+        Top = (screen.Top + y) / dpi.DpiScaleY - offset.Y;
     }
 
     private void ApplyPosition()

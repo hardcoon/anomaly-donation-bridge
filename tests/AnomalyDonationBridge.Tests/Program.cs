@@ -197,7 +197,7 @@ internal static class Program
         {
             var speed = presets.Single(x => x.HandlerId == handlerId)
                 .ParameterDefinitions.Single(x => x.Key == "speed_percent");
-            Equal(50m, speed.Maximum, $"{handlerId} exposes the safe speed ceiling");
+            Equal(handlerId == "actor_boost" ? 50m : 300m, speed.Maximum, $"{handlerId} speed ceiling");
         }
         var hostileSquad = presets.Single(x => x.HandlerId == "spawn_random_hostile_squad");
         var randomMutantPack = presets.Single(x => x.HandlerId == "spawn_random_mutant_pack");

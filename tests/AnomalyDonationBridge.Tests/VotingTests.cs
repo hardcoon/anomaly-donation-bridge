@@ -13,6 +13,7 @@ internal static class VotingTests
             "Fresh voting defaults match requested automatic sequence/percentage HUD, without activating a vote");
         var savedManual = System.Text.Json.JsonSerializer.Deserialize<VotingAutomation>(
             "{\"AutomaticDraw\":false,\"AutomaticWinnerEffect\":false,\"AutoNextCollection\":false,\"ShowGameHud\":false,\"ShowGameHudCommands\":false}")!;
+        Check(savedManual is { NextDelaySeconds: 0, GameTextRgb: null, GameTextSize: VotingTextSize.Normal }, "Legacy voting settings keep instant advance and original colours");
         Check(!savedManual.AutomaticDraw && !savedManual.AutomaticWinnerEffect && !savedManual.AutoNextCollection && !savedManual.ShowGameHud && !savedManual.ShowGameHudCommands && !savedManual.ShowGameHudTemplateNames,
             "New defaults must not overwrite explicit saved manual/OFF choices");
         Check(VotingRules.ContainsCommand("голосую за !ДОЛГ!", "!долг"), "Literal case-insensitive matching");
@@ -30,6 +31,7 @@ internal static class VotingTests
         await ManualSequenceAsync();
         await LegacyVotingMigrationAsync();
         await GamePresentationAsync();
+        await AutomaticDelayAsync();
     }
 
     private static async Task ConditionsAsync()
@@ -444,6 +446,66 @@ internal static class VotingTests
         Check(engine.PendingWinners.Count == 0 && engine.Snapshot.Total == 0, "Migration must remove the stale activation left by an earlier explicit reset");
     }
     private static ActionDefinition Action(string title) => new() { DisplayName = title, HandlerId = "add_radiation", IsActive = true };
+    private static async Task AutomaticDelayAsync()
+    {
+        var f = await Fixture.CreateAsync(VotingCondition.Any);
+        var next = await f.Engine.AddCollectionAsync();
+        await ConfigureAsync(f.Engine, Draft(VotingCondition.Any), next);
+        var settings = f.Engine.Automation;
+        settings.NextDelaySeconds = -1;
+        await Throws(() => f.Engine.SaveAutomationAsync(settings));
+        settings.NextDelaySeconds = 12;
+        settings.GameTextRgb = 0x1000000;
+        await Throws(() => f.Engine.SaveAutomationAsync(settings));
+        settings.GameTextRgb = 0x00A0FF;
+        settings.GameTextSize = (VotingTextSize)999;
+        await Throws(() => f.Engine.SaveAutomationAsync(settings));
+        settings.GameTextSize = VotingTextSize.ExtraLarge;
+        await f.Engine.SaveAutomationAsync(settings);
+        await f.Add("draw", 1000, "!a");
+        var drawn = await f.Engine.ChooseWinnerAsync(requireGamePresentation: true, automaticEffect: false);
+        f.Now = f.Now.AddMinutes(2);
+        await f.Engine.StartNextCollectionAsync("profile");
+        Check(!f.Engine.SnapshotFor(next).IsActive && f.Engine.NextVoteCountdown("profile", f.Now) is null,
+            "Do not count time spent waiting for Apply");
+        await f.Engine.CompleteGamePresentationAsync(drawn.Id);
+        await f.Engine.MarkDeliveryAsync(drawn.Id, "ok");
+        f.Now = f.Now.AddSeconds(5);
+        var restored = new VotingCoordinator(f.Store, () => f.Now, _ => 0);
+        await restored.InitializeAsync();
+        await restored.CompleteGamePresentationAsync(drawn.Id);
+        Check(restored.Automation is { NextDelaySeconds: 12, GameTextRgb: 0x00A0FF, GameTextSize: VotingTextSize.ExtraLarge } &&
+            restored.NextVoteCountdown("profile", f.Now) == TimeSpan.FromSeconds(7) &&
+            restored.NextVoteCountdown("other", f.Now) is null, "Restart and duplicate acknowledgement preserve the original countdown");
+        f.Now = f.Now.AddMilliseconds(6999);
+        await restored.StartNextCollectionAsync("profile");
+        Check(!restored.SnapshotFor(next).IsActive, "Automatic advance must not run early");
+        f.Now = f.Now.AddMilliseconds(1);
+        await Task.WhenAll(restored.StartNextCollectionAsync("profile"), restored.StartNextCollectionAsync("profile"));
+        Check(restored.SnapshotFor(next) is { IsActive: true, Phase: VotingPhase.Collecting, GamePresentationCompletedAt: null } &&
+            restored.SnapshotFor(next).Intervals.Single().Start == f.Now, "Only one fresh vote starts at expiry");
+
+        f = await Fixture.CreateAsync(VotingCondition.Any);
+        next = await f.Engine.AddCollectionAsync();
+        await ConfigureAsync(f.Engine, Draft(VotingCondition.Any), next);
+        await f.Engine.SaveAutomationAsync(settings);
+        f.Now = f.Now.AddMinutes(10);
+        await f.Engine.TickAsync();
+        var failed = f.Engine.Snapshot;
+        f.Now = f.Now.AddSeconds(11);
+        await f.Engine.StartNextCollectionAsync("profile");
+        Check(failed.Phase == VotingPhase.Failed && f.Engine.NextVoteCountdown("profile", f.Now) == TimeSpan.FromSeconds(1),
+            "No votes still triggers the configured pause");
+        await f.Engine.AdvanceSequenceAsync("profile", failed.CollectionId);
+        Check(f.Engine.SnapshotFor(next).IsActive, "Manual next skips the pause");
+        f.Now = f.Now.AddMinutes(10);
+        await f.Engine.TickAsync();
+        settings.NextDelaySeconds = 0;
+        await f.Engine.SaveAutomationAsync(settings);
+        await f.Engine.StartNextCollectionAsync("profile");
+        Check(f.Engine.SnapshotFor(failed.CollectionId).Phase == VotingPhase.Collecting, "Zero restores immediate advance after an empty vote");
+    }
+
     private static async Task GamePresentationAsync()
     {
         var f = await Fixture.CreateAsync(VotingCondition.Any); await f.Add("game-winner", 1000, "!a");

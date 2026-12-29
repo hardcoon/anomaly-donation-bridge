@@ -419,6 +419,17 @@ internal static class VotingUiChecks
             Check(compactHudOrigin.X+compactHudCard.ActualWidth<=root.ActualWidth && Field<Button>(window,"_gameHudEdit").ActualWidth>=190,
                 "Second HUD column and desktop-position button must stay inside the minimum window width");
             Save(root,Path.Combine(output,"voting-general-minimum.png")); Layout(root,1300,690);
+            var delay = Field<TextBox>(window, "_nextDelay");
+            var colors = Field<VotingTextColorPicker>(window, "_gameTextColor");
+            Check(delay.Text == "0" && delay.IsEnabled && colors.SelectedRgb is null, "Initial pause and text colours");
+            var fontSize = Field<ComboBox>(window, "_gameTextSize");
+            Check(Equals(fontSize.SelectedValue, VotingTextSize.Normal) && fontSize.Items.Count == 5, "Original font by default and five sizes");
+            fontSize.SelectedValue = VotingTextSize.ExtraLarge;
+            delay.Text = "15";
+            Invoke(Find<Button>(colors).Single(button => Equals(button.ToolTip, "Голубой")));
+            await Wait(() => runtime.Voting.Automation is { GameTextRgb: 0x8EDBFF, GameTextSize: VotingTextSize.ExtraLarge, NextDelaySeconds: 15 } && !Field<bool>(window, "_dirty"));
+            Check((await new JsonVotingStore(paths).LoadAsync()).Automation is { GameTextRgb: 0x8EDBFF, GameTextSize: VotingTextSize.ExtraLarge, NextDelaySeconds: 15 },
+                "Delay and game text colour survive saving to disk");
             var templateNames = Field<CheckBox>(window, "_gameHudTemplateNames");
             Check(templateNames.IsChecked == false && templateNames.IsEnabled, "Template names must default off in the game HUD");
             templateNames.IsChecked = true;
@@ -430,6 +441,15 @@ internal static class VotingUiChecks
             Field<CheckBox>(window, "_gameHudCommands").IsChecked = true;
             await Wait(() => runtime.Voting.Automation.ShowGameHudCommands && !Field<bool>(window, "_dirty"));
             Layout(root, 1300, 690); Save(root, Path.Combine(output, "voting-general-template-names.png"));
+            ThemeManager.Apply(false);
+            var shell = (Panel)root;
+            var background = shell.Background;
+            shell.Background = new SolidColorBrush(Color.FromRgb(36, 30, 42));
+            Layout(root, 1170, 664);
+            Save(root, Path.Combine(output, "voting-text-size.png"));
+            shell.Background = background;
+            ThemeManager.Apply(true);
+            Layout(root, 1300, 690);
             Field<CheckBox>(window, "_gameHud").IsChecked = false;
             await Wait(() => !runtime.Voting.Automation.ShowGameHud);
             Field<CheckBox>(window, "_gameHud").IsChecked = true;
@@ -448,11 +468,17 @@ internal static class VotingUiChecks
             await runtime.Voting.SaveHudPositionAsync(.3m,.6m);
             var placement = new VotingHudPositionWindow(draft,runtime.Voting.Automation);
             var placementRoot = (FrameworkElement)placement.Content; Layout(placementRoot,640,250);
-            Check(Find<Grid>(placementRoot).Any(row => row.Height == 8) &&
+            Check(Find<Grid>(placementRoot).Any(row => row.Height == 16) &&
                 Find<TextBlock>(placementRoot).Any(text => text.Text == "Отряд Долга"), "Desktop HUD preview lost template names or compact inter-option gaps; names=" +
                 runtime.Voting.Automation.ShowGameHudTemplateNames + "; commands=" + runtime.Voting.Automation.ShowGameHudCommands +
                 "; rows=" + string.Join(" / ", VotingGameHud.ContentLines(draft, runtime.Voting.Automation, DateTimeOffset.UtcNow)));
+            Check(Find<TextBlock>(placementRoot).Any(text => text.Text == "Отряд Долга" &&
+                text.FontSize == 32 && text.Foreground is SolidColorBrush brush && brush.Color == Color.FromRgb(0x8E, 0xDB, 0xFF)), "Preview reflects selected game text colour");
             Save(placementRoot, Path.Combine(output, "voting-hud-template-names-preview.png"));
+            delay.Text = "0";
+            fontSize.SelectedValue = VotingTextSize.Normal;
+            Invoke(Find<Button>(colors).Single(button => Equals(button.Content, "Сбросить")));
+            await Wait(() => runtime.Voting.Automation is { GameTextRgb: null, GameTextSize: VotingTextSize.Normal, NextDelaySeconds: 0 } && !Field<bool>(window, "_dirty"));
             Check(placement.WindowStyle==WindowStyle.None && placement.AllowsTransparency && placement.Topmost &&
                 ((SolidColorBrush)placement.Background).Color.A==1 &&
                 Find<Button>(placementRoot).Any(button=>Equals(button.Content,"Применить")) &&

@@ -8,6 +8,7 @@ end
 local W={}
 local font_height,font_width=14,7
 W.__index=W
+function W:Clear()self.native_rows=nil end
 function W:SetAutoDelete(value)self.auto_delete=value end
 function W:AttachChild(child)self.children=self.children or {};self.children[#self.children+1]=child end
 function W:AddWindow(child,auto_delete)
@@ -25,12 +26,14 @@ function W:SetTextureRect(r)self.uv=r end
 function W:SetStretchTexture()end
 function W:SetTextureColor(c)self.color=c end
 function W:SetFont(value)self.font=value end
+function W:GetFont()return self.font end
+function W:AdjustWidthToText()self.size.x=#self.value*font_width end
 function W:SetTextComplexMode(value)self.complex=value end
 function W:SetEllipsis(value)self.ellipsis=value end
 function W:GetWidth()return self.size.x end
 function W:GetHeight()return self.size.y end
 function W:AdjustHeightToText()
-    self.size.y=font_height*(self.complex and math.max(1,math.ceil(#(self.value or "")*font_width/self.size.x))or 1)
+    self.size.y=(self.font==1 and font_height or self.font)*(self.complex and math.max(1,math.ceil(#(self.value or "")*font_width/self.size.x))or 1)
 end
 function W:SetTextAlignment(value)self.alignment=value end
 function W:SetVTextAlignment(value)self.valign=value end
@@ -65,6 +68,10 @@ function CScriptXmlInit()local xml;return {
         assert(xml:find('<legend_',1,true),"native legend XML must ship with addon")
         _.xml=xml
     end,
+    InitTextWnd=function(_,path,parent)
+        assert(_.xml:find('<'..path..' [^>]+><text font="arial_14"/></'..path..'>'),"small Cyrillic font is in the shipped XML")
+        local child=widget();parent:AttachChild(child);child:SetFont(14);return child
+    end,
     InitScrollView=function(_,path,parent)
         local node=assert(_.xml:match("<"..path.." [^>]+/>"),"selected aspect profile must exist in shipped XML")
         local child=widget();parent:AttachChild(child)
@@ -89,6 +96,9 @@ function Frect()return {set=function(self,x1,y1,x2,y2)self.x1=x1;self.y1=y1;self
 function device()return {width=1920,height=1080}end
 function GetARGB(a,r,g,b)return a*16777216+r*65536+g*256+b end
 function GetFontLetterica16Russian()return 1 end
+function GetFontLetterica18Russian()return 18 end
+function GetFontLetterica25()return 25 end
+function GetFontGraffiti32Russian()return 32 end
 local now=1000
 function time_global()return now end
 function time_continual()return now end
@@ -173,7 +183,18 @@ end
 message({"VOTING_HUD",hud_id,"xy,0.25,0.4","Тестим\n[||||................] 20%"})
 check(math.abs(ui.HUD.rows[1].controls[9].control.position.x-256)<1e-6 and
     math.abs(ui.HUD.rows[1].controls[9].control.position.y-307.2)<1e-6,"saved desktop coordinates map to native viewport fractions")
+local unchanged="Тестим\n[||||................] 20%"
+local first_row=ui.HUD.rows[1].controls
+message({"VOTING_HUD",hud_id,"xy,0.25,0.4",unchanged,"00A0FF"})
+check(ui.HUD.rows[1].controls==first_row and first_row[9].control.text_color==0xff00a0ff and
+    ui.HUD.rows[2].controls[9].control.text_color==0xff00a0ff and first_row[1].control.text_color==0xff000000,
+    "only the foreground changes on an existing, otherwise identical HUD")
+for _,bad in ipairs({"0000","00112233","xxxxxx","-12345"})do
+    message({"VOTING_HUD",hud_id,"xy,0.25,0.4","Bad\ncolor",bad})
+    check(first_row[9].control.text_color==0xff00a0ff and ui.HUD.rows[1].text=="Тестим","reject invalid RGB")
+end
 message({"VOTING_HUD",hud_id,"xy,1,1","Тестим\n[||||................]\n200 / 1000 руб."})
+check(first_row[9].control.text_color==0xffbebebe,"legacy frame restores default grey")
 check(ui.HUD.rows[1].controls[9].control.position.y==708 and
     ui.HUD.rows[3].controls[9].control.position.y==748,"bottom placement clamps whole HUD inside screen; amount is below bar")
 message({"VOTING_HUD",hud_id,"xy,1,1","Тестим\n[||||................] 20%\nда 0%\nВыдать аптечку\n\nнет 0%\nНичего не делать"})
@@ -189,6 +210,32 @@ for i=1,6 do
     named_payload[#named_payload+1]="!команда"..i.." 0%";named_payload[#named_payload+1]="Название шаблона "..i
 end
 message({"VOTING_HUD",hud_id,"xy,1,1",table.concat(named_payload,"\n")})
+local full={"Заголовок","[||||................]","99 / 100 руб.","Осталось 2 с"}
+for i=3,#named_payload do full[#full+1]=named_payload[i] end
+full[#full+1]="Ещё команд: 1"
+for _,res in ipairs({{1280,1024},{1920,1080},{2560,1440},{3840,2160}})do
+    width,height=res[1],res[2]
+    local previous_step=0
+    for _,size in ipairs({14,16,18,25,32})do
+        message({"VOTING_HUD",hud_id,"xy,1,1",table.concat(full,"\n"),size==25 and "7788CC" or "",tostring(size)})
+        local first,last=ui.HUD.rows[1].controls[9].control,ui.HUD.rows[#full].controls[9].control
+        local step=ui.HUD.rows[2].controls[9].control.position.y-first.position.y
+        check(first==first_row[9].control and first.font==(size==16 and 1 or size) and first.font==first_row[1].control.font and
+            last.font==first.font and last.shown and step>previous_step and math.abs(first.size.y-step)<.001,
+            "live resize includes outlines, headings and last row "..size.." at "..height)
+        check(first.text_color==(size==25 and 0xff7788cc or 0xffbebebe) and first.position.x>=0 and first.position.y>=0 and
+            last.position.y+last.size.y<=768.001 and first.position.x+first.size.x<=1024.001,
+            "maximum content stays within the bottom-right screen boundary")
+        previous_step=step
+    end
+end
+for _,bad in ipairs({"","-1","15","32.0","9999"})do
+    message({"VOTING_HUD",hud_id,"xy,0,0","Bad\nsize","FFFFFF",bad})
+    check(first_row[9].control.font==32 and ui.HUD.rows[1].text=="Заголовок","reject malformed text size")
+end
+width,height=1920,1080
+message({"VOTING_HUD",hud_id,"xy,1,1",table.concat(named_payload,"\n")})
+check(first_row[9].control.font==1,"default restores the original font after a live resize")
 check(#named_payload==19 and ui.HUD.rows[19].text=="Название шаблона 6" and
     ui.HUD.rows[19].controls[9].control.position.y==748,"six named options survive the expanded bounded HUD payload")
 message({"VOTING_HUD",hud_id,"left",table.concat(named_payload,"\n")..string.rep("\nлишняя",6)})
@@ -250,6 +297,21 @@ ready=true;busy=true;query(s);check(status()=="busy" and not logic.GUI,"foreign 
 busy=false;query(s);check(status()=="active" and logic.GUI and registered and paused and logic.GUI.works_in_pause,"pending snapshot opens, owns pause and native dialog keeps updating")
 check(registry.busy_reason()=="effect_in_progress","ordinary effects blocked throughout native modal")
 local wnd=logic.GUI
+local before_resize=wnd.legend_items[1].height
+message({"VOTING_HUD",hud_id,"hidden","","FFDDAA","32"})
+logic.update()
+check(wnd.legend_items[1].title.controls[2].font==32 and wnd.legend_items[1].height>before_resize and
+    #wnd.legend.native_rows==2 and wnd.legend.native_rows[1]==wnd.legend_windows[1],
+    "changing the font on an open modal remeasures and reuses options")
+check(wnd.heading.controls[2].text_color==0xffffddaa and wnd.legend_items[1].title.controls[2].text_color==0xffffddaa and
+    wnd.legend_items[1].odds.controls[2].text_color==0xffffddaa and wnd.heading.controls[1].text_color==0xff000000,
+    "vote text colour also applies to the roulette with the progress overlay off")
+message({"VOTING_HUD",hud_id,"hidden",""})
+logic.update()
+check(wnd.legend_items[1].height==before_resize and wnd.legend_items[1].title.controls[1].font==1,
+    "legacy hidden frame restores the original legend layout")
+check(wnd.heading.controls[2].text_color==0xffffedb3 and wnd.legend_items[1].title.controls[2].text_color==0xfff2eadb,
+    "restore each original roulette text colour")
 collectgarbage("collect");collectgarbage("collect")
 check(#wnd.legend_windows==2 and wnd.legend.native_rows[1]==wnd.legend_windows[1] and
     wnd.legend_windows[1].auto_delete==false,"scroll rows survive forced GC and have exactly one owner (Lua), not native auto-delete plus Lua")
@@ -373,7 +435,14 @@ for _,size in ipairs({{1024,768},{1280,1024},{1280,720},{1920,1080},{1920,1200},
         width,height=size[1],size[2];font_height,font_width=metrics[1],metrics[2]
         s=request(true,3,string.rep("Длинное название выбранного шаблона ",4));transfer(s);wnd=logic.GUI
         check(status()=="active","widescreen/large-font presentation opens without changing winner")
-        geometry_checks(wnd);collectgarbage("collect")
+        geometry_checks(wnd)
+        for _,value in ipairs({"14","18","25","32"})do
+            message({"VOTING_HUD",hud_id,"hidden","","",value});logic.update()
+            check(wnd.legend_items[3].title.controls[1].font==tonumber(value),"roulette name size")
+            geometry_checks(wnd)
+        end
+        message({"VOTING_HUD",hud_id,"hidden",""});logic.update()
+        collectgarbage("collect")
         check(wnd.legend.native_rows[3]==wnd.legend_windows[3] and not wnd.legend_windows[3].auto_delete,
             "resized legend keeps its safe single-owner rows through GC")
         message({"VOTING_CANCEL",s.id})

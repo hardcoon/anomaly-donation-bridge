@@ -1455,13 +1455,13 @@ public static class DefaultActionCatalog
             Id = "actor_parameters",
             HandlerId = "actor_parameters",
             DisplayName = "Постоянно изменить параметры героя",
-            Description = "Меняет высоту прыжка, скорость бега и вес, который можно нести. Изменения остаются в сохранении и складываются при каждом повторе. У скорости есть верхний предел.",
+            Description = "Меняет высоту прыжка, скорость бега и переносимый вес. Изменения складываются и остаются в сохранении. Бег и спринт можно ускорить до четырёх раз (+300%). На большой скорости можно разбиться.",
             ScriptRelativePath = AddonScriptRoot + "anomaly_donation_bridge_effect_actor_parameters.script",
             CooldownSeconds = 3,
             ParameterDefinitions =
             [
                 Number("jump_percent", "Высота прыжка, %", ParameterKind.Integer, -90m, 300m, "50"),
-                Number("speed_percent", "Скорость перемещения, %", ParameterKind.Integer, -90m, 50m, "50"),
+                Number("speed_percent", "Бег и спринт, %", ParameterKind.Integer, -90m, 300m, "50"),
                 Number("carry_weight_kg", "Переносимый вес, кг", ParameterKind.Integer, -500m, 500m, "50")
             ],
             Parameters = new(StringComparer.OrdinalIgnoreCase)

@@ -381,7 +381,8 @@ local function boost_can(context, params)
 	end
 	context.options = {
 		jump = jump, speed = speed, weight = weight,
-		duration = duration, before = before, target = target,
+		-- Limit only the temporary effect. Restore even a faster permanent baseline.
+		duration = duration, before = current, target = target,
 		speed_capped = baseline_capped or speed_capped
 	}
 	return true

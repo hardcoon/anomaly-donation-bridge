@@ -3,12 +3,12 @@
   "schemaVersion": 1,
   "handlerId": "actor_parameters",
   "displayName": "Постоянно изменить параметры героя",
-  "description": "Меняет высоту прыжка, скорость бега и вес, который можно нести. Изменения остаются в сохранении и складываются при каждом повторе. У скорости есть верхний предел.",
+  "description": "Меняет высоту прыжка, скорость бега и переносимый вес. Изменения складываются и остаются в сохранении. Бег и спринт можно ускорить до четырёх раз (+300%). На большой скорости можно разбиться.",
   "category": "player_state",
   "cooldownSeconds": 3,
   "parameterDefinitions": [
     {"key":"jump_percent","displayName":"Высота прыжка, %","kind":"Integer","minimum":-90,"maximum":300,"defaultValue":"50"},
-    {"key":"speed_percent","displayName":"Скорость перемещения, %","kind":"Integer","minimum":-90,"maximum":50,"defaultValue":"50"},
+    {"key":"speed_percent","displayName":"Бег и спринт, %","kind":"Integer","minimum":-90,"maximum":300,"defaultValue":"50"},
     {"key":"carry_weight_kg","displayName":"Переносимый вес, кг","kind":"Integer","minimum":-500,"maximum":500,"defaultValue":"50"}
   ],
   "parameters": {"jump_percent":"50","speed_percent":"50","carry_weight_kg":"50"},
@@ -19,10 +19,8 @@ ADB_PRESET_END]]
 
 local SAVE_KEY = "adb_actor_parameters_v1"
 local STATE_KEY = "__anomaly_donation_bridge_actor_parameters_v1"
--- Actor_Movement multiplies walk_accel, run_coef and sprint_koef and passes
--- the result to physics as maximum velocity divided by 10. Stock Anomaly
--- starts collision damage at 15 m/s, so keep a margin below that threshold.
-local SAFE_SPRINT_VELOCITY = 13
+-- Only legacy targets without a baseline need the old 13 m/s repair.
+local LEGACY_SPRINT_LIMIT = 13
 local FALLBACK_WALK_ACCEL = 11.5
 local state = rawget(_G, STATE_KEY)
 if type(state) ~= "table" then
@@ -54,7 +52,7 @@ local function values_valid(values)
 	for _, key in ipairs({ "max_weight", "max_walk_weight", "jump_speed",
 		"sprint_koef", "run_coef" }) do
 		local value = tonumber(values[key])
-		if value == nil or value ~= value or value <= 0 then return false end
+		if value == nil or value ~= value or value <= 0 or value >= 1e8 then return false end
 	end
 	return true
 end
@@ -69,24 +67,6 @@ local function actor_walk_accel(actor)
 		return FALLBACK_WALK_ACCEL
 	end
 	return value
-end
-
-local function clamp_speed_values(actor, values)
-	local result = {
-		max_weight = tonumber(values.max_weight),
-		max_walk_weight = tonumber(values.max_walk_weight),
-		jump_speed = tonumber(values.jump_speed),
-		sprint_koef = tonumber(values.sprint_koef),
-		run_coef = tonumber(values.run_coef)
-	}
-	if not values_valid(result) then return nil, false end
-	local product = result.run_coef * result.sprint_koef
-	local maximum_product = SAFE_SPRINT_VELOCITY * 10 / actor_walk_accel(actor)
-	if product <= maximum_product then return result, false end
-	local factor = math.sqrt(maximum_product / product)
-	result.run_coef = result.run_coef * factor
-	result.sprint_koef = result.sprint_koef * factor
-	return result, true
 end
 
 local function read_values(actor)
@@ -145,12 +125,14 @@ end
 local function persist(actor, target)
 	local id = actor_id(actor)
 	if id == nil then return false end
-	return pcall(se_save_var, id, nil, SAVE_KEY, {
+	local ok, written = pcall(se_save_var, id, nil, SAVE_KEY, {
+		-- Keep the v2 layout readable by 1.7.0. It ignores target.base_run_coef.
 		version = 2, target = target
 	})
+	return ok and written ~= false
 end
 
-local function normalized_values(actor, values)
+local function normalized_values(actor, values, version)
 	if type(values) ~= "table" then return nil end
 	local result = {
 		max_weight = tonumber(values.max_weight),
@@ -159,7 +141,23 @@ local function normalized_values(actor, values)
 		sprint_koef = tonumber(values.sprint_koef),
 		run_coef = tonumber(values.run_coef)
 	}
-	return clamp_speed_values(actor, result)
+	if not values_valid(result) then return nil end
+	if version == 2 and values.base_run_coef ~= nil then
+		local base_run = tonumber(values.base_run_coef)
+		if not base_run or base_run ~= base_run or base_run <= 0 or base_run >= 1e8 then return nil end
+		result.base_run_coef = base_run
+		result.run_coef = math.min(result.run_coef, base_run * 4)
+	else
+		local product = result.run_coef * result.sprint_koef
+		local maximum = LEGACY_SPRINT_LIMIT * 10 / actor_walk_accel(actor)
+		if product > maximum then
+			local factor = math.sqrt(maximum / product)
+			result.run_coef = result.run_coef * factor
+			result.sprint_koef = result.sprint_koef * factor
+		end
+		result.base_run_coef = result.run_coef
+	end
+	return result
 end
 
 local function load_saved(actor)
@@ -169,7 +167,7 @@ local function load_saved(actor)
 	if not ok or type(saved) ~= "table" then return nil end
 	local version = tonumber(saved.version)
 	if version ~= 1 and version ~= 2 then return nil end
-	return normalized_values(actor, saved.target)
+	return normalized_values(actor, saved.target, version)
 end
 
 local function pda_tip(actor, text)
@@ -204,24 +202,25 @@ local function actor_parameters_can(context, params)
 	end
 	local supported, reason = actor_parameters_supported(context)
 	if not supported then return false, "rejected", reason end
-	local current = read_values(context.actor)
-	if current == nil then return false, "deferred", "actor_parameters_state_unavailable" end
-	local before, baseline_capped = clamp_speed_values(context.actor, current)
+	local before = read_values(context.actor)
+	if not before or state.load_pending then return false, "deferred", "actor_parameters_state_unavailable" end
+	-- Keep the first run factor across saves. Repeated donations cannot compound past +300%.
+	local base_run = state.target and state.target.base_run_coef or before.run_coef
+	local requested_run = before.run_coef * (1 + speed / 100)
 	local target = {
 		max_weight = before.max_weight + weight,
 		max_walk_weight = before.max_walk_weight + weight,
 		jump_speed = before.jump_speed * (1 + jump / 100),
-		sprint_koef = before.sprint_koef * (1 + speed / 100),
-		run_coef = before.run_coef * (1 + speed / 100)
+		sprint_koef = before.sprint_koef,
+		run_coef = math.min(requested_run, base_run * 4),
+		base_run_coef = base_run
 	}
-	local speed_capped
-	target, speed_capped = clamp_speed_values(context.actor, target)
 	if not values_valid(target) then
 		return false, "rejected", "actor_parameters_target_invalid"
 	end
 	context.options = {
 		before = before, target = target, jump = jump, speed = speed,
-		weight = weight, speed_capped = baseline_capped or speed_capped
+		weight = weight, speed_capped = requested_run > target.run_coef + 0.0001
 	}
 	return true
 end
@@ -234,17 +233,15 @@ local function actor_parameters_execute(context)
 		write_values(context.actor, context.options.before)
 		return "uncertain", "actor_parameters_apply_failed"
 	end
-	state.target = context.options.target
-	if not persist(context.actor, state.target) then
+	if not persist(context.actor, context.options.target) then
 		write_values(context.actor, context.options.before)
 		return "uncertain", "actor_parameters_persist_failed_rolled_back"
 	end
-	local cap_notice = context.options.speed_capped and
-		" Скорость ограничена." or ""
-	pda_tip(context.actor, "Прыжок " ..
-		tostring(context.options.jump) .. "%, скорость " ..
-		tostring(context.options.speed) .. "%, вес " ..
-		tostring(context.options.weight) .. " кг." .. cap_notice)
+	state.target = context.options.target
+	local speed_text = context.options.speed_capped and "достигнут предел скорости (+300%)" or
+		("скорость " .. tostring(context.options.speed) .. "%")
+	pda_tip(context.actor, "Прыжок " .. tostring(context.options.jump) .. "%, " ..
+		speed_text .. ", вес " .. tostring(context.options.weight) .. " кг.")
 	return "executed", "actor_parameters_jump_" .. tostring(context.options.jump) ..
 		"_speed_" .. tostring(context.options.speed) ..
 		"_weight_" .. tostring(context.options.weight) ..
