@@ -126,6 +126,10 @@ function vector() return point() end
 
 local actor_position, actor_vertex = point(0, 0, 0), 1
 local actor = {}
+function actor:alive() return not self.dead end
+function IsStalker(object)
+	return object._section == "npc_test" or object._section:find("^enemy_") ~= nil
+end
 function actor:level_vertex_id() return actor_vertex end
 function actor:game_vertex_id() return 10 end
 function actor:position() return actor_position end
@@ -165,6 +169,8 @@ function life:create(section, position, level_vertex_id)
 		m_level_vertex_id = level_vertex_id or 2, _section = section }
 	next_id = next_id + 1
 	function object:section_name() return self._section end
+	function object:alive() return not self.dead end
+	function object:section() return self._section end
 	function object:set_character_name(value) self.character_name_value = value end
 	function object:force_set_goodwill(value, actor_id)
 		assert(value == -1000 or value == -5000)
@@ -173,7 +179,10 @@ function life:create(section, position, level_vertex_id)
 		hostility_calls = hostility_calls + 1
 		self.hostile = value <= -1000
 	end
-	function object:make_object_visible_somewhen() self.visible = true end
+	function object:make_object_visible_somewhen()
+		self.visible = true
+		self.sight_calls = (self.sight_calls or 0) + 1
+	end
 	if section == "npc_test" or section == "mutant_test" then
 		squad_spawn_position = point(position.x, position.y, position.z)
 	end
@@ -194,6 +203,9 @@ function life:create(section, position, level_vertex_id)
 			}
 			next_id = next_id + 1
 			function member:section_name() return self._section end
+			function member:alive() return not self.dead end
+			function member:section() return self._section end
+			member.make_object_visible_somewhen = object.make_object_visible_somewhen
 			function member:force_set_goodwill(value, actor_id)
 				assert(value == -1000 or value == -5000)
 				strongest_goodwill = math.min(strongest_goodwill, value)
@@ -507,6 +519,89 @@ level.object_by_id = function(id) return objects[id] end
 anomaly_donation_bridge_registry.get("spawn_random_hostile_squad").update(3000)
 assert(hostility_calls > calls_before_retry,
 	"forced hostility must be refreshed while squad members switch online")
+
+if arg[2] ~= nil then
+	local registry = anomaly_donation_bridge_registry
+	local actions = { "spawn_npc_squads", "spawn_mutant_squads",
+		"spawn_random_hostile_squad", "spawn_random_mutant_pack" }
+	local function tick(now)
+		for _, action in ipairs(actions) do registry.get(action).update(now) end
+	end
+	local function spawn(mutant)
+		local result, reason = dispatch(mutant and actions[4] or actions[3], {
+			squad_sections = mutant and "pack_lite" or "enemy_strong",
+			minimum_count = "1", maximum_count = "1", radius_meters = "25",
+			catalog_revision = "rev", force_hostile = "true"
+		})
+		assert(result == "executed", reason)
+		return objects[next_id - 1]
+	end
+
+	registry.on_game_load()
+	local npc, mutant = spawn(false), spawn(true)
+	assert(mutant.hostile, "mutant hostility must use the ALife binding")
+	local lookup = level.object_by_id
+	local mutant_lookup = false
+	level.object_by_id = function(id)
+		if id == mutant.id then mutant_lookup = true end
+		return lookup(id)
+	end
+	tick(3000)
+	level.object_by_id = lookup
+	assert(not mutant_lookup, "do not call stalker or inventory-owner APIs on mutants")
+	assert(npc.sight_calls == 1, "only the owning preset may update the NPC")
+	assert(not mutant.sight_calls, "mutants have no stalker visibility binding")
+	local corpse = setmetatable({ dead = true }, { __index = npc })
+	level.object_by_id = function(id)
+		if id == npc.id then return corpse end
+		return lookup(id)
+	end
+	local before_death = hostility_calls
+	tick(3100)
+	level.object_by_id = lookup
+	tick(3200)
+	assert(npc.sight_calls == 1 and corpse.sight_calls == 1 and hostility_calls == before_death,
+		"dead client with a still-live ALife record must leave the tracker immediately")
+
+	local dead, reused = spawn(false), spawn(false)
+	dead.dead, reused._section = true, "enemy_lite"
+	tick(3300)
+	dead.dead, reused._section = false, "npc_test"
+	tick(3400)
+	assert(not dead.sight_calls and not reused.sight_calls, "discard dead and recycled server objects")
+
+	local selected = {}
+	for i = 1, 2 do
+		local status, reason = dispatch(actions[i], {
+			groups = i == 1 and "enemy_strong*any*1" or "pack_lite*strong*1",
+			radius_meters = "25", force_hostile = "true", catalog_revision = "rev"
+		})
+		assert(status == "executed", reason)
+		selected[i] = objects[next_id - 1]
+	end
+	tick(3500)
+	assert(selected[1].sight_calls == 1 and not selected[2].sight_calls and selected[2].hostile)
+	selected[1].dead = true
+	tick(3600)
+	assert(selected[1].sight_calls == 1, "do not update a dead ALife squad member")
+
+	local expired = spawn(false)
+	tick(global_time + 30000)
+	assert(not expired.sight_calls, "check expiry before touching AI memory")
+	for _, reset in ipairs({ registry.on_game_load, registry.on_level_changing }) do
+		local prior = spawn(false)
+		reset()
+		tick(3500)
+		assert(not prior.sight_calls, "do not carry NPC ids between levels or saves")
+	end
+	local survivor = spawn(false)
+	actor.dead = true
+	tick(3600)
+	actor.dead = false
+	tick(3700)
+	assert(not survivor.sight_calls, "stop tracking after actor death")
+end
+
 local bad_strength, bad_strength_reason = dispatch("spawn_random_mutant_pack", {
 	squad_sections = "pack_lite", strength = "impossible",
 	radius_meters = "25", force_hostile = "false",

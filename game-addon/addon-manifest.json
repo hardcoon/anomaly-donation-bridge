@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "AnomalyDonationBridge",
-  "addonVersion": "1.0.200",
+  "addonVersion": "1.0.201",
   "protocolVersion": "1",
   "pipeName": "AnomalyDonationBridge.v1",
   "files": [
@@ -91,11 +91,11 @@
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_catalog.script",
-      "sha256": "F6CE8AC2B0022D46AD34A029E86BB6B5DA2FA3F721C28816FC94BFB24E7EEE98"
+      "sha256": "673F799CDF33486A6C95CB5A9AC6C75C3FBBAD537B0E6440A931D74383D356D2"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_common.script",
-      "sha256": "DDBBA3F9B91D2454B97162AC55B9C40ADB4BD85C9B90933D55E3B5DB16437F8C"
+      "sha256": "2F1707125E0FF99ACF0E41ED8499156E726941E7FE31D663C84BA77CD56A800D"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_effects_direct_spawn.script",
@@ -155,7 +155,7 @@
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_runtime.script",
-      "sha256": "B6F00589EA2C9BB3E0A9B19C36A8EB5E02E265758808334E8BB8D50AFBE4B802"
+      "sha256": "20356324DAC8407C80E43F5387347F7AF07663F4DF943E8A298B5C54D7390902"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_sha256.script",

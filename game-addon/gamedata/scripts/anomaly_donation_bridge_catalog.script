@@ -297,12 +297,16 @@ local function classify_actor(ini, section, class_name)
 	return nil
 end
 
+-- npc_random is a weighted pool of candidates, not a simultaneous spawn.
+-- Vanilla simulation_dog picks 2-4 dogs from 13 candidates.
+local SQUAD_CANDIDATE_LIMIT = 256
+
 local function squad_members_are_safe(ini, npc_list, expected_kind)
 	local count = 0
 	for token in (tostring(npc_list or "") .. ","):gmatch("(.-),") do
 		token = anomaly_donation_bridge_common.trim(token)
 		count = count + 1
-		if count > 256 or not anomaly_donation_bridge_common.valid_section_id(token) then
+		if count > SQUAD_CANDIDATE_LIMIT or not anomaly_donation_bridge_common.valid_section_id(token) then
 			return false
 		end
 		local class_name = (ini_value(ini, token, "class") or ""):upper()
@@ -926,12 +930,12 @@ function is_spawn_safe(section, kind)
 		entry.available == true
 end
 
-local function resolved_member_list(value)
+local function resolved_member_list(value, limit)
 	local result = {}
 	if value == nil then return result end
 	for token in (tostring(value) .. ","):gmatch("(.-),") do
 		token = anomaly_donation_bridge_common.trim(token)
-		if #result >= 10 or not anomaly_donation_bridge_common.valid_section_id(token) then
+		if #result >= limit or not anomaly_donation_bridge_common.valid_section_id(token) then
 			return nil
 		end
 		result[#result + 1] = token
@@ -955,8 +959,8 @@ function resolve_squad_members(section, kind)
 	end
 	local ini_ok, ini = pcall(system_ini)
 	if not ini_ok or ini == nil then return nil, "catalog_unavailable" end
-	local fixed = resolved_member_list(ini_value(ini, section, "npc"))
-	local random = resolved_member_list(ini_value(ini, section, "npc_random"))
+	local fixed = resolved_member_list(ini_value(ini, section, "npc"), 10)
+	local random = resolved_member_list(ini_value(ini, section, "npc_random"), SQUAD_CANDIDATE_LIMIT)
 	if fixed == nil or random == nil then return nil, "squad_members_invalid" end
 	local expected_kind = kind == "mutant_squad" and "mutant" or "npc"
 	for _, member in ipairs(fixed) do

@@ -225,7 +225,8 @@ sections.cat_weak_a = {
 }
 sections.simulation_cat = {
 	class = "ON_OFF_S", faction = "monster", common = true,
-	npc_random = "cat_weak_a", npc_in_squad = "1, 3"
+	-- Duplicates are legal weights. A large pool must not inflate pack size.
+	npc_random = string.rep("cat_weak_a,", 12) .. "cat_weak_a", npc_in_squad = "1, 3"
 }
 sections.army_sim_squad_10 = {
 	class = "ON_OFF_S", faction = "army", common = true,
@@ -483,6 +484,14 @@ assert(mutant_error == nil and mutant_kind == "mutant" and
 for _, section in ipairs(safe_mutants) do
 	assert(section == "cat_weak_a" and catalog.is_spawn_safe(section, "mutant"))
 end
+local original_pool = sections.simulation_cat.npc_random
+sections.simulation_cat.npc_random = original_pool .. ",invalid_member"
+assert(not catalog.resolve_squad_members("simulation_cat", "mutant_squad"),
+	"unsafe candidates after index 10 must still be rejected")
+sections.simulation_cat.npc_random = string.rep("cat_weak_a,", 256) .. "cat_weak_a"
+assert(not catalog.resolve_squad_members("simulation_cat", "mutant_squad"),
+	"the candidate bound must remain in force")
+sections.simulation_cat.npc_random = original_pool
 local fixed_stalkers = assert(catalog.resolve_squad_members(
 	"army_sim_squad_10", "stalker_squad"))
 assert(#fixed_stalkers == 10)

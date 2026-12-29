@@ -414,6 +414,77 @@ function safe_points(actor, count, minimum, maximum, attempts, maximum_height_de
 	return nil, "safe_spawn_vertices_unavailable"
 end
 
+-- Each simulation preset owns its own short-lived list. Never retain client
+-- userdata across frames or keep the list alive across a load / level change.
+-- Demonized can open Lua Fatal *inside* a protected call if the AI memory
+-- manager has already gone away. Check the actor, class and life state first.
+function new_squad_tracker()
+	local members = {}
+
+	local function clear()
+		members = {}
+	end
+
+	-- ALife exposes goodwill on CSE_ALifeMonsterAbstract, so it also works
+	-- for mutants. The client bindings require a stalker / inventory owner.
+	local function attach(life, id, deadline, hostile, stalker)
+		local server = life:object(id, true)
+		if not server or not server:alive() then return end
+		if stalker then
+			members[id] = { deadline = deadline, section = server:section_name(),
+				hostile = hostile }
+		end
+		if hostile then server:force_set_goodwill(-5000, 0) end
+	end
+
+	local function remember(ids, context, life)
+		local deadline = (tonumber(context.now) or time_global()) + 30000
+		local hostile = context.options.force_hostile == true
+		local stalker = context.options.kind == "stalker_squad"
+		if not stalker and not hostile then return end
+		for _, id in ipairs(ids) do
+			-- The spawn is already committed. A missing optional binding must
+			-- not turn a successful spawn into a retry of the entire group.
+			pcall(attach, life, id, deadline, hostile, stalker)
+		end
+	end
+
+	local function refresh(id, saved, actor, life)
+		local server = life:object(id, true)
+		if not server or server:section_name() ~= saved.section or not server:alive() then
+			return false
+		end
+		local client = level.object_by_id(id)
+		if not client then return true end -- waiting for the ALife switch online
+		if client:section() ~= saved.section or not client:alive() then return false end
+		if not IsStalker(client) then return false end
+		client:make_object_visible_somewhen(actor)
+		if saved.hostile then
+			pcall(function() client:force_set_goodwill(-5000, actor) end)
+			pcall(function() client:set_relation(game_object.enemy, actor) end)
+		end
+		return true
+	end
+
+	local function update(now)
+		if not next(members) then return end
+		local actor = db and db.actor
+		local life = alife()
+		if not actor or not actor:alive() or not life then return clear() end
+		now = tonumber(now) or time_global()
+		for id, saved in pairs(members) do
+			if now >= saved.deadline then
+				members[id] = nil
+			else
+				local ok, keep = pcall(refresh, id, saved, actor, life)
+				if not ok or not keep then members[id] = nil end
+			end
+		end
+	end
+
+	return remember, update, clear
+end
+
 local LEVEL_VERTEX_COUNTS = {}
 
 -- Level vertex ids are a dense zero-based range, but the stock Lua API does not

@@ -92,7 +92,6 @@ local ANOMALY_LOAD_GRACE_MS = 1500
 local SQUAD_MINIMUM_RADIUS = 10
 local SQUAD_MAXIMUM_RADIUS = 100
 local SQUAD_DEFAULT_RADIUS = 25
-local SQUAD_VISIBILITY_MS = 30000
 local RANDOM_ANOMALY_SECTION = "__adb_random_anomaly__"
 local VISUAL_ANOMALY_CLASSES = {
 	ZS_BFUZZ = true, Z_RUSTYH = true, ZS_AMEBA = true
@@ -100,15 +99,13 @@ local VISUAL_ANOMALY_CLASSES = {
 
 if type(state) ~= "table" then
 	state = { anomalies = {}, anomalies_loaded = false,
-		anomalies_restore_after = 0, anomalies_persist_dirty = false,
-		squad_visibility = {} }
+		anomalies_restore_after = 0, anomalies_persist_dirty = false }
 	rawset(_G, STATE_KEY, state)
 end
 if type(state.anomalies) ~= "table" then state.anomalies = {} end
 if type(state.anomalies_loaded) ~= "boolean" then state.anomalies_loaded = false end
 if type(state.anomalies_restore_after) ~= "number" then state.anomalies_restore_after = 0 end
 if type(state.anomalies_persist_dirty) ~= "boolean" then state.anomalies_persist_dirty = false end
-if type(state.squad_visibility) ~= "table" then state.squad_visibility = {} end
 
 local function register(action_id, can_execute, execute, update, on_game_load,
 	on_level_changing, is_supported)
@@ -286,94 +283,7 @@ local function hostile_to_actor(actor, faction)
 	return ok and tonumber(attitude) ~= nil and tonumber(attitude) <= -1000
 end
 
-local function force_member_hostile(id, actor, life)
-	local applied = false
-	local client_object = nil
-	if level ~= nil and type(level.object_by_id) == "function" then
-		local ok, object = pcall(level.object_by_id, id)
-		if ok then client_object = object end
-	end
-	if client_object ~= nil then
-		-- Stock game_relations uses the online game-object API.  The additional
-		-- -5000 override is the same value used by Anomaly's debug launcher and
-		-- remains hostile even when the two factions normally like each other.
-		local relation_ok = pcall(function()
-			local relations = _G["game_relations"]
-			if relations == nil or type(relations.set_npcs_relation) ~= "function" then
-				error("game_relations_unavailable")
-			end
-			relations.set_npcs_relation(client_object, actor, "enemy")
-		end)
-		local goodwill_ok = pcall(function()
-			client_object:force_set_goodwill(-5000, actor)
-		end)
-		local engine_relation_ok = pcall(function()
-			client_object:set_relation(game_object.enemy, actor)
-		end)
-		if relation_ok or goodwill_ok or engine_relation_ok then applied = true end
-	end
-	if life ~= nil then
-		local ok, server_object = pcall(function() return life:object(id, true) end)
-		if ok and server_object ~= nil then
-			local object_goodwill_ok = pcall(function()
-				server_object:force_set_goodwill(-5000, actor)
-			end)
-			local actor_id_goodwill_ok = pcall(function()
-				-- sim_squad_scripted uses the actor's fixed ALife id (0) for an
-				-- offline member.  Keep this call as a compatibility fallback.
-				server_object:force_set_goodwill(-5000, 0)
-			end)
-			if object_goodwill_ok or actor_id_goodwill_ok then applied = true end
-		end
-	end
-	return applied
-end
-
-local function remember_squad_visibility(member_ids, now, force_hostile)
-	local expires_at = (tonumber(now) or (time_global and time_global() or 0)) +
-		SQUAD_VISIBILITY_MS
-	for _, id in ipairs(member_ids) do
-		state.squad_visibility[id] = {
-			expires_at = expires_at,
-			force_hostile = force_hostile == true
-		}
-	end
-end
-
-local function squad_visibility_update(now)
-	now = tonumber(now) or (time_global and time_global() or 0)
-	local actor = db and db.actor or nil
-	local life = alife_object()
-	for id, saved in pairs(state.squad_visibility) do
-		local expires_at = type(saved) == "table" and saved.expires_at or saved
-		local force_hostile = type(saved) == "table" and saved.force_hostile == true
-		local client_object = nil
-		if level ~= nil and type(level.object_by_id) == "function" then
-			local ok, object = pcall(level.object_by_id, id)
-			if ok then client_object = object end
-		end
-		if client_object ~= nil then
-			if actor ~= nil then
-				pcall(function() client_object:make_object_visible_somewhen(actor) end)
-			end
-			if force_hostile and actor ~= nil then
-				force_member_hostile(id, actor, life)
-			end
-			if now >= tonumber(expires_at or 0) then state.squad_visibility[id] = nil end
-		elseif now >= tonumber(expires_at or 0) or life == nil then
-			state.squad_visibility[id] = nil
-		else
-			local exists_ok, server_object = pcall(function()
-				return life:object(id, true)
-			end)
-			if not exists_ok or server_object == nil then state.squad_visibility[id] = nil end
-		end
-	end
-end
-
-local function clear_squad_visibility()
-	state.squad_visibility = {}
-end
+local remember_squad_visibility, squad_visibility_update, clear_squad_visibility
 
 local function squad_can(kind, require_hostile, context, params)
 	local valid, error_code = anomaly_donation_bridge_common.params_only(params, {
@@ -549,12 +459,7 @@ local function spawn_squad_plans(context, plans, random_detail)
 			point_index = point_index + 1
 		end
 	end
-	if context.options.force_hostile then
-		for _, id in ipairs(member_ids) do
-			force_member_hostile(id, context.actor, life)
-		end
-	end
-	remember_squad_visibility(member_ids, context.now, context.options.force_hostile)
+	remember_squad_visibility(member_ids, context, life)
 	if type(printf) == "function" then
 		pcall(printf, "[ADB] safe squad bundle complete: %d", #plans)
 	end
@@ -731,10 +636,7 @@ local function selected_squads_execute(context)
 			point_index = point_index + 1
 		end
 	end
-	if context.options.force_hostile then
-		for _, id in ipairs(member_ids) do force_member_hostile(id, context.actor, life) end
-	end
-	remember_squad_visibility(member_ids, context.now, context.options.force_hostile)
+	remember_squad_visibility(member_ids, context, life)
 	return "executed", "spawned_selected_" .. context.options.kind .. "s_" ..
 		tostring(#created_squads) .. "_near_actor_" ..
 		tostring(math.floor(points[1].distance + 0.5)) .. "m_members_" ..
@@ -1266,6 +1168,12 @@ local function teleport_supported(context)
 end
 
 function on_game_start()
+	if type(anomaly_donation_bridge_common.new_squad_tracker) ~= "function" then
+		printf("[ADB] Simulation presets require addon 1.0.201 or newer")
+		return
+	end
+	remember_squad_visibility, squad_visibility_update, clear_squad_visibility =
+		anomaly_donation_bridge_common.new_squad_tracker()
 	local ok, reason = register("spawn_npc_squads", selected_npc_squads_can, selected_squads_execute,
 		squad_visibility_update, clear_squad_visibility, clear_squad_visibility,
 		selected_squad_supported)
