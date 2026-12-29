@@ -20,7 +20,7 @@ public sealed class VotingAutomation
     public int NextDelaySeconds { get; set; }
     public VotingSequenceOrder Order { get; set; }
     public bool ShowGameHud { get; set; } = true;
-    // Null leaves the original HUD and roulette colours intact.
+    // Null restores the default HUD text colour. The roulette uses its own palette.
     public const int DefaultHudRgb = 0xBEBEBE;
     public int? GameTextRgb { get; set; }
     public VotingTextSize GameTextSize { get; set; } = VotingTextSize.Normal;

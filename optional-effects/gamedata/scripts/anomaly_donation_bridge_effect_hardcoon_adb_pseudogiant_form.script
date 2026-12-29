@@ -953,9 +953,8 @@ execute=function(context,params)
     local ok,reason=pcall(function()
         apply_movement(form)
         ensure_hud()
-        form.body=level.add_attachment(BODY,options.model)
+        form.body=anomaly_donation_bridge_common.form_visual(BODY,options.model,HANDLER,form.lease)
         if not form.body then error("pseudogiant_attachment_failed") end
-        form.body.userdata={owner=HANDLER,lease=form.lease}
         form.camera_height=3.4;form.camera_distance=6.5
         -- get_center is MODEL-LOCAL sphere data, not a world position. Measure
         -- once, avoiding per-frame animation bobbing; allow big/mini visuals.

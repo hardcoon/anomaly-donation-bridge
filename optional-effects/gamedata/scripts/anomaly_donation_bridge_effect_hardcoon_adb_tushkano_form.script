@@ -769,9 +769,8 @@ execute=function(context,params)
     for key,value in pairs(params) do form.params[key]=value end
     local ok,reason=pcall(function()
         ensure_hud()
-        form.body=level.add_attachment(BODY,options.model)
+        form.body=anomaly_donation_bridge_common.form_visual(BODY,options.model,HANDLER,form.lease)
         if not form.body then error("tushkano_attachment_failed") end
-        form.body.userdata={owner=HANDLER,lease=form.lease}
         form.camera_height=0.7;form.camera_distance=2.2;form.bite_height=0.3
         -- Model-local center, sampled once. Actor collision stays unchanged.
         if type(form.body.get_center)=="function" then

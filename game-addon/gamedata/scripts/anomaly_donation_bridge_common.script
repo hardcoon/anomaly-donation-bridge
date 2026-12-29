@@ -675,6 +675,39 @@ function split_csv(value)
 	return result
 end
 
+-- Modded Exes creates a physics shell for skeletal level attachments. A
+-- monster shell drives its bones as a ragdoll, overriding our animation.
+-- Start with a stock HUD mesh without collision shapes. set_model replaces
+-- it before the first frame and only rebuilds a shell if one already exists.
+function form_visual(name,model,owner,lease)
+	-- Older luabind builds can throw when looking up an absent class method.
+	local ok,shell_api=pcall(function()
+		local attachment=rawget(_G,"ScriptAttachment")
+		return attachment and attachment.get_physics_shell
+	end)
+	local function create(mesh)
+		local body=level.add_attachment(name,mesh)
+		if body then body.userdata={owner=owner,lease=lease} end
+		return body
+	end
+	if not ok or type(shell_api)~="function" then return create(model) end
+
+	local fs=getFS()
+	for _,mesh in ipairs({"anomaly_weapons\\hands\\wpn_hand_01","anomaly_weapons\\hands\\wpn_hand_no_outfit"}) do
+		if fs:exist("$game_meshes$",mesh..".ogf") then
+			local body=create(mesh)
+			if not body then return nil end
+			if not body:get_physics_shell() then
+				body:set_model(model,false)
+				if not body:get_physics_shell() then return body end
+			end
+			-- A mod may replace even a HUD mesh with a physical model.
+			level.remove_attachment(name)
+		end
+	end
+	error("form_nonphysical_visual_unavailable")
+end
+
 -- Runtime-only movement leases shared by playable forms. A compatible
 -- speed.add_speed/remove_speed API owns run/runback/sprint; no modpack names,
 -- global monkeypatches, persistent settings or per-frame speed forcing.

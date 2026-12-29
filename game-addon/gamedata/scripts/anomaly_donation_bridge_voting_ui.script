@@ -54,7 +54,6 @@ function ensure_class()
         self.x=512-110*self.scale*self.k;self.y=384-80*self.scale
         self.segments={};self.odds={};self.legend_rows={};self.legend_windows={};self.legend_items={}
         local s=logic().snapshot()
-        self.text_labels={};self.text_color=logic().voting_text_color()
         self.heading=self:Label(20,-34,180,22,s.title,0xffffedb3)
         -- Original casino material UV-repacked into radial strips, not flat ink.
         for index=0,359 do
@@ -119,8 +118,8 @@ function ensure_class()
             label:SetWndPos(v(x+(index==1 and .7*self.k or 0),y+(index==1 and .7 or 0)));label:SetWndSize(v(w,h))
             label:SetFont(font or GetFontLetterica16Russian());label:SetTextComplexMode(complex);label:SetTextAlignment(alignment)
             label:SetVTextAlignment(complex and 0 or 1);label:SetEllipsis(not complex)
-            label:SetTextColor(index==1 and 0xff000000 or self.text_color or color)
-            if index==2 then self.text_labels[#self.text_labels+1]={label=label,original=color}end
+            -- The custom colour belongs to the progress HUD only.
+            label:SetTextColor(index==1 and 0xff000000 or color)
             label:SetText(native(value));labels[index]=label
         end
         return {
@@ -214,11 +213,6 @@ function ensure_class()
         local state=logic().view();if not state then return end
         local size=logic().voting_text_size()
         if self.text_size~=size then self:ApplyTextSize(size)end
-        local color=logic().voting_text_color()
-        if self.text_color~=color then
-            self.text_color=color
-            for _,item in ipairs(self.text_labels)do item.label:SetTextColor(color or item.original)end
-        end
         self.marker:SetHeading(-state.angle*math.pi/180)
         if self.last_selected~=state.selected then
             if self.last_selected and self.legend_rows[self.last_selected] then skin(self.legend_rows[self.last_selected],false)end

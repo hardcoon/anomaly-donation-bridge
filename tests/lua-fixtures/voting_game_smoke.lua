@@ -291,6 +291,7 @@ check(not logic.is_active() and not logic.GUI,"partial snapshot cannot open roul
 commit(s);check(status()=="rejected" and not logic.is_active(),"truncated snapshot rejected atomically")
 s=request(true);begin(s);option(s,2);check(status()=="rejected" and not logic.is_active(),"out-of-order option rejected")
 s=request(true);s.hash=string.rep("a",64);transfer(s);check(status()=="rejected" and not logic.is_active(),"tampered content hash rejected")
+message({"VOTING_HUD",hud_id,"hidden","","8EDBFF"})
 s=request(true);ready=false;transfer(s)
 check(status()=="busy" and not logic.GUI,"loading preflight leaves pending snapshot unopened")
 ready=true;busy=true;query(s);check(status()=="busy" and not logic.GUI,"foreign modal blocks presentation")
@@ -298,20 +299,24 @@ busy=false;query(s);check(status()=="active" and logic.GUI and registered and pa
 check(registry.busy_reason()=="effect_in_progress","ordinary effects blocked throughout native modal")
 local wnd=logic.GUI
 local before_resize=wnd.legend_items[1].height
+local function check_roulette_palette()
+    check(wnd.heading.controls[2].text_color==0xffffedb3 and wnd.legend_heading.controls[2].text_color==0xffffedb3 and
+        wnd.legend_items[1].title.controls[2].text_color==0xfff2eadb and wnd.legend_items[1].odds.controls[2].text_color==0xffffedb3 and
+        wnd.button_caption.controls[2].text_color==0xffffedb3 and wnd.odds[1].label.controls[2].text_color==0xffffedb3 and
+        wnd.heading.controls[1].text_color==0xff000000,"roulette retains its own palette regardless of HUD colour")
+end
+check_roulette_palette()
 message({"VOTING_HUD",hud_id,"hidden","","FFDDAA","32"})
 logic.update()
 check(wnd.legend_items[1].title.controls[2].font==32 and wnd.legend_items[1].height>before_resize and
     #wnd.legend.native_rows==2 and wnd.legend.native_rows[1]==wnd.legend_windows[1],
     "changing the font on an open modal remeasures and reuses options")
-check(wnd.heading.controls[2].text_color==0xffffddaa and wnd.legend_items[1].title.controls[2].text_color==0xffffddaa and
-    wnd.legend_items[1].odds.controls[2].text_color==0xffffddaa and wnd.heading.controls[1].text_color==0xff000000,
-    "vote text colour also applies to the roulette with the progress overlay off")
+check_roulette_palette()
 message({"VOTING_HUD",hud_id,"hidden",""})
 logic.update()
 check(wnd.legend_items[1].height==before_resize and wnd.legend_items[1].title.controls[1].font==1,
     "legacy hidden frame restores the original legend layout")
-check(wnd.heading.controls[2].text_color==0xffffedb3 and wnd.legend_items[1].title.controls[2].text_color==0xfff2eadb,
-    "restore each original roulette text colour")
+check_roulette_palette()
 collectgarbage("collect");collectgarbage("collect")
 check(#wnd.legend_windows==2 and wnd.legend.native_rows[1]==wnd.legend_windows[1] and
     wnd.legend_windows[1].auto_delete==false,"scroll rows survive forced GC and have exactly one owner (Lua), not native auto-delete plus Lua")

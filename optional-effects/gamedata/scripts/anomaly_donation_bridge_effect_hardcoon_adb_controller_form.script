@@ -1433,9 +1433,8 @@ execute=function(context,params)
     local ok,reason=pcall(function()
         apply_movement(form)
         ensure_hud()
-        form.body=level.add_attachment(BODY,options.model)
+        form.body=anomaly_donation_bridge_common.form_visual(BODY,options.model,HANDLER,form.lease)
         if not form.body then error("controller_attachment_failed") end
-        form.body.userdata={owner=HANDLER,lease=form.lease}
         form.camera_height=2.6;form.camera_distance=3.6;form.bite_height=1.3
         form.side_camera_height=1.65
         -- Model-local center, sampled once. Actor collision stays unchanged.

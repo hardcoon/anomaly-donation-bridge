@@ -5,6 +5,48 @@ local names={"burer","pseudogiant","tushkano","poltergeist","bloodsucker","contr
 local function vector()
     return {set=function(self,x,y,z) self.x,self.y,self.z=x,y,z;return self end}
 end
+do
+    -- New Modded Exes create a physics shell on add_attachment, then
+    -- set_model only rebuilds it when one was present on the previous mesh.
+    local env=setmetatable({},{__index=_G})
+    env._G=env
+    local chunk=assert(loadfile(arg[1].."/anomaly_donation_bridge_common.script"))
+    setfenv(chunk,env);chunk()
+    local current,missing,physical
+    local model="monsters\\test"
+    env.getFS=function() return {exist=function(_,_,path)
+        return not (missing and path:find("wpn_hand_01",1,true))
+    end} end
+    env.level={
+        add_attachment=function(name,mesh)
+            assert(name=="body" and not current)
+            current={mesh=mesh,shell=mesh==model or physical=="all" or (physical=="first" and mesh:find("wpn_hand_01",1,true))}
+            function current:get_physics_shell() return self.shell end
+            function current:set_model(path,keep)
+                assert(self.userdata.owner=="form" and self.userdata.lease==17 and keep==false)
+                self.mesh=path
+            end
+            return current
+        end,
+        remove_attachment=function(name) assert(name=="body" and current);current=nil end
+    }
+    local function spawn()
+        return env.form_visual("body",model,"form",17)
+    end
+    env.ScriptAttachment=setmetatable({},{__index=function() error("unknown legacy method") end})
+    assert(spawn().mesh==model and current.userdata.lease==17)
+    env.level.remove_attachment("body")
+    env.ScriptAttachment={get_physics_shell=function() end}
+    for _,scenario in ipairs({"stock","missing","first"}) do
+        physical=scenario;missing=scenario=="missing"
+        local body=spawn()
+        assert(body==current and body.mesh==model and not body:get_physics_shell(),scenario)
+        env.level.remove_attachment("body")
+    end
+    physical="all"
+    local ok,err=pcall(spawn)
+    assert(not ok and tostring(err):find("form_nonphysical_visual_unavailable",1,true) and not current)
+end
 for _,name in ipairs(names) do
     local file=assert(io.open(optional.."/anomaly_donation_bridge_effect_hardcoon_adb_"..name.."_form.script","rb"))
     local source=file:read("*a");file:close()
@@ -62,6 +104,7 @@ for _,name in ipairs(names) do
     layers={{z=1,flags=128},{z=21,object=npc}}
     assert(not ray(from,dir,20,2),"Out-of-range target hit")
     if name~="poltergeist" then
+        assert(source:find("anomaly_donation_bridge_common.form_visual(",1,true),name.." creates a physical body")
         local soundbody=assert(source:match("(local function play_sound%b().-)\nlocal function"))
         local form={sound_assets={step={"native_step"},melee={"native_attack"}},sounds={}}
         local played={}

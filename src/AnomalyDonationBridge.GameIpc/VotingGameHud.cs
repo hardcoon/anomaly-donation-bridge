@@ -18,7 +18,7 @@ public static class VotingGameHud
     public static string Frame(VotingRound? source, VotingAutomation settings, DateTimeOffset now,
         bool supportsColor = true, bool supportsSize = true)
     {
-        // Hidden progress still carries the roulette's text settings. For older
+        // Hidden progress still carries the roulette's font size. For older
         // add-ons omit unsupported fields, including the empty colour placeholder.
         string FrameLine(string id, string position, string content)
         {
