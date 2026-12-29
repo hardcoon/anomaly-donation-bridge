@@ -27,6 +27,7 @@ anomaly_donation_bridge_registry = load_module("anomaly_donation_bridge_registry
 local dispatch_count, level_change_called = 0, false
 assert(anomaly_donation_bridge_registry.register("author.test.action", {
 	can_execute = function(_, params)
+		if params.catalog_revision=="old" then return false,"rejected","catalog_revision_mismatch" end
 		return params.value == "1", "rejected", "bad_value"
 	end,
 	execute = function()
@@ -457,5 +458,38 @@ assert(anomaly_donation_bridge_common.game_text_utf8(pda_messages[#pda_messages]
 queued={replay,{"COMMAND","cmd-replay-rejected","don-rejected","author.test.action","100","RUB","value=0"..repeat_params}}
 now=now+100;runtime.update()
 assert(#pda_messages==messages_before+1,"Rejected or duplicate commands repeated the PDA notice")
+-- Recheck each frame even if readiness changed between the probe and COMMAND.
+do
+    local original=device
+    local dev={f_time_delta=.016, is_paused=function(self) return self.paused end}
+    device=function() return dev end
+    local ready,ui,free=true,false,true
+    app_ready=function() return ready end
+    Check_UI=function() return ui end
+    actor_menu.is_hud_free=function() return free end
+    local cmd={"COMMAND","wait-ui","don-wait","author.test.action","100","RUB","value=1"}
+    local prior_count=dispatch_count
+    local function expect_wait(reason)
+        local before=#sent
+        queued={{"PING","load-check"},cmd}
+        now=now+100;runtime.update()
+        assert(runtime.state_snapshot().status=="waiting" and dispatch_count==prior_count,reason)
+        assert(sent[#sent][1]=="RESULT" and sent[#sent][3]=="deferred" and sent[#sent][4]==reason,reason)
+        if #sent-before==3 then assert(sent[before+1][1]=="STATUS" and sent[before+2][1]=="PONG") end
+    end
+    dev.paused=true;expect_wait("game_paused");dev.paused=false
+    ready=false;expect_wait("game_loading");ready=true
+    dev.precache_frame=2;expect_wait("game_loading");dev.precache_frame=0
+    ui=true;expect_wait("game_menu_open");ui=false
+    free=false;expect_wait("game_menu_open");free=true
+    _GUIs={dialog=true};expect_wait("game_menu_open");_GUIs={}
+    cmd[7]="value=1;catalog_revision=old"
+    queued={{"PING","resumed"},cmd};now=now+100;runtime.update()
+    assert(dispatch_count==prior_count and sent[#sent][3]=="deferred" and sent[#sent][4]=="catalog_revision_mismatch")
+    cmd[7]="value=1;catalog_revision=new"
+    queued={cmd,cmd};now=now+100;runtime.update()
+    assert(dispatch_count==prior_count+1 and sent[#sent][3]=="executed")
+    device=original
+end
 for _, path in ipairs(created_save_paths) do os.remove(path) end
 print("runtime protocol smoke passed")

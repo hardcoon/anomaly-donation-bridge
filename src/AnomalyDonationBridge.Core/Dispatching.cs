@@ -59,6 +59,10 @@ public sealed class GameNotReadyBeforeSendException(string message)
 public interface IGameCommandPreflight
 {
     CatalogCommandValidationResult Prepare(GameCommand command);
+
+    ValueTask<CatalogCommandValidationResult> PrepareQueuedAsync(
+        GameCommand command, ActionDefinition action, CancellationToken token) =>
+        ValueTask.FromResult(Prepare(command));
 }
 
 public sealed class InMemoryProcessedDonationStore : IProcessedDonationStore
@@ -425,7 +429,7 @@ public sealed class DonationDispatcher
                         canRetryManually: CanRetryUnavailableMetaActionManually(match.Action)).ConfigureAwait(false);
                     continue;
                 }
-                var errors = resolved.Action.Validate();
+                var errors = resolved.Action.ValidateForQueue();
                 if (errors.Count > 0)
                 {
                     await AppendAsync(donation, resolved, DispatchState.Rejected,
@@ -569,9 +573,7 @@ public sealed class DonationDispatcher
                 .Where(action => !IsBridgeMetaHandler(action.HandlerId))
                 .Where(action => action.Id != match.Action.Id && (selected is null || selected.Contains(action.Id)))
                 .DistinctBy(action => action.Id, StringComparer.Ordinal)
-                .Where(action => !CatalogRevisionEnforcement.RequiresCatalog(action) ||
-                    action.CatalogRevision is not null)
-                .Where(action => action.Validate().Count == 0)
+                .Where(action => action.ValidateForQueue().Count == 0)
                 .Where(action => !_lastActionExecution.TryGetValue(action.Id, out var lastExecution) ||
                     now - lastExecution >= TimeSpan.FromSeconds(Math.Clamp(action.CooldownSeconds, 0, 86_400)))
                 .ToList();
@@ -632,7 +634,7 @@ public sealed class DonationDispatcher
         string groupBatchId = "",
         int groupDelaySeconds = 0)
     {
-            var actionErrors = match.Action.Validate();
+            var actionErrors = match.Action.ValidateForQueue();
             if (actionErrors.Count > 0)
             {
                 await RecordTerminalAsync(
@@ -979,6 +981,13 @@ public sealed class DonationDispatcher
         return cancelled;
     }
 
+    private void ReturnToFront(PendingDispatch pending)
+    {
+        var count = _queue.Count;
+        _queue.Enqueue(pending);
+        for (var index = 0; index < count; index++) _queue.Enqueue(_queue.Dequeue());
+    }
+
     private bool HasEarlierSequenceStep(PendingDispatch candidate) => candidate.SequenceId.Length > 0 &&
         _queue.Any(other => other.SequenceId == candidate.SequenceId && other.SequenceIndex < candidate.SequenceIndex);
 
@@ -1114,7 +1123,8 @@ public sealed class DonationDispatcher
 
                 if (transport is IGameCommandPreflight preflight)
                 {
-                    var validation = preflight.Prepare(pending.Command);
+                    var validation = await preflight.PrepareQueuedAsync(
+                        pending.Command, pending.Match.Action, cancellationToken).ConfigureAwait(false);
                     if (!validation.IsValid)
                     {
                         // Actor readiness may arrive before the catalog after
@@ -1176,27 +1186,8 @@ public sealed class DonationDispatcher
                 catch (GameNotReadyBeforeSendException exception)
                 {
                     _sentCommands.Remove(pending.Command.CommandId);
-                    // The readiness probe failed before a command was written,
-                    // therefore it is safe to keep the same command at the tail.
-                    _queue.Enqueue(new PendingDispatch
-                    {
-                        Donation = pending.Donation,
-                        Match = pending.Match,
-                        Command = pending.Command,
-                        SequenceId = pending.SequenceId,
-                        SequenceIndex = pending.SequenceIndex,
-                        GroupBatchId = pending.GroupBatchId,
-                        GroupDelaySeconds = pending.GroupDelaySeconds,
-                        GroupLastSentAt = pending.GroupLastSentAt,
-                        SpawnPreparationRetryAt = pending.SpawnPreparationRetryAt,
-                        SpawnPreparationReservedAt = pending.SpawnPreparationReservedAt,
-                        NeedsRetryAt = pending.NeedsRetryAt,
-                        VehicleRetryAt = pending.VehicleRetryAt,
-                        ImmediateRequested = pending.ImmediateRequested,
-                        EnqueuedAt = pending.EnqueuedAt,
-                        ExpiresAt = null,
-                        QueueMode = QueueMode.WaitIndefinitely
-                    });
+                    // No COMMAND bytes were written. Keep the original position and ID.
+                    ReturnToFront(pending);
                     _queuedDonationIds.TryAdd(pending.Donation.Id, 0);
                     _queuedCommandIds.TryAdd(pending.Command.CommandId, 0);
                     await _processed.RecordAsync(new ProcessedDonationRecord
@@ -1279,11 +1270,16 @@ public sealed class DonationDispatcher
             // Navigation preparation has not spawned anything. Poll the same
             // command after a short bounded interval, without paying global,
             // template or group gameplay delays again for each search batch.
+            var gameplayWaiting = willRetry && result.Reason is
+                "level_changing" or "game_loading" or "level_unavailable" or "actor_unavailable" or
+                "actor_dead" or "game_menu_open" or "game_paused" or "actor_in_dialog" or
+                "actor_sleeping" or "actor_in_cutscene" or "handshake_required" or
+                "catalog_revision_mismatch" or "catalog_unavailable" or "level_change_already_requested";
             var spawnPreparation = willRetry && IsSpawnPreparationResult(pending.Command, result.Reason);
             var needsWaiting = willRetry && IsNeedsWaitingResult(pending.Command, result.Reason);
             var vehicleWaiting = result.Status == GameResultStatus.Deferred && result.Reason is
                 BtrPassengerCommands.WaitingReason or "btr_spawn_point_waiting" or "btr_spawn_anchor_waiting";
-            if (vehicleWaiting || willRetry && result.Reason is
+            if (gameplayWaiting || vehicleWaiting || willRetry && result.Reason is
                 "battle_royale_waiting" or "traitor_round_in_progress" or "traitor_waiting_for_recruitment_channel")
                 RestoreDispatchClocks(pending);
             if ((result.Status == GameResultStatus.Executed && IsSpawnPreparationRetry(pending)) ||
@@ -1322,6 +1318,14 @@ public sealed class DonationDispatcher
                     (string.IsNullOrWhiteSpace(result.Reason) ? string.Empty : $": {result.Reason}")
                 : willRetry && result.Reason.StartsWith("safe_zone_waiting:", StringComparison.Ordinal)
                     ? "Безопасная зона: ожидание выхода с локации " + result.Reason["safe_zone_waiting:".Length..]
+                : gameplayWaiting
+                    ? result.Reason switch
+                    {
+                        "catalog_revision_mismatch" or "catalog_unavailable" => "Ожидает обновления каталога игры.",
+                        "actor_dead" => "Ожидает загрузки живого героя.",
+                        "game_menu_open" or "game_paused" => "Ожидает возврата в игру.",
+                        _ => "Ожидает готовности игры."
+                    }
                 : spawnPreparation
                     ? "Поиск места для спавна; повторная проверка без глобальной паузы: " + result.Reason
                 : needsWaiting
@@ -1350,7 +1354,8 @@ public sealed class DonationDispatcher
 
             if (willRetry)
             {
-                _queue.Enqueue(new PendingDispatch
+                if (gameplayWaiting) ReturnToFront(pending);
+                else _queue.Enqueue(new PendingDispatch
                 {
                     Donation = pending.Donation,
                     Match = pending.Match,

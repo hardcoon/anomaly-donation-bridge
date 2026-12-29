@@ -1682,7 +1682,7 @@ local level_status, level_detail = level_handler.execute(level_context)
 assert(level_status == "executed" and level_detail:find("l02_garbage", 1, true))
 assert(#jumps == 1 and jumps[1] == "l02_garbage")
 local already_status = select(1, level_handler.execute(level_context))
-assert(already_status == "rejected")
+assert(already_status == "deferred" and #jumps == 1)
 
 -- The pipeline is: selected list -> safe catalog/exclusions -> visited filter
 -- -> current-level removal. Only the one visited destination survives.

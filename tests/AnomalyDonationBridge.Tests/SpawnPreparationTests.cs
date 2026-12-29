@@ -93,7 +93,11 @@ internal static class SpawnPreparationTests
             await current.DrainAsync(transport, policy);
             await current.CompleteAsync(new() { CommandId = transport.Commands[0].CommandId, Status = GameResultStatus.Deferred, Reason = reason });
             clock += TimeSpan.FromMilliseconds(250); await current.DrainAsync(transport, policy);
-            Check(transport.Commands.Count == 1, "An unrelated deferred response gained the navigation bypass.");
+            if (reason == "actor_unavailable")
+                Check(transport.Commands.Count == 2 && transport.Commands[1].CommandId == transport.Commands[0].CommandId,
+                    "The actor returned, but the unsent effect paid a minute of gameplay cooldown.");
+            else
+                Check(transport.Commands.Count == 1, "An unrelated deferred response gained the navigation bypass.");
         }
 
         // A long-running preparation must not keep extending the global clock

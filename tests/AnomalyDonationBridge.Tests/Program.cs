@@ -2980,7 +2980,11 @@ internal static class Program
         var itemCommand = await Run(items.Id, items);
         Equal(ItemBundleCodec.Serialize(items.ItemSpawns), itemCommand!.Parameters["items"], "explicitly selected inventory bundle preserved");
         items.CatalogRevision = null;
-        True(await Run(items.Id, items) is null, "unverified catalog blocks selected inventory effect");
+        random.Parameters[ActiveTemplateSelection.ParameterKey] = items.Id;
+        var offline = new DonationDispatcher(new InMemoryProcessedDonationStore(), new InMemoryHistorySink());
+        Equal(DispatchState.Queued, await offline.EnqueueActionAsync(Donation(88), random, policy,
+            availableActions: [items]), "selected inventory waits for live validation during a load");
+        Equal(1, offline.Count, "offline random selection stays in queue");
         var custom = new ActionDefinition { Id = "configured-custom", HandlerId = "custom.example", DisplayName = "Custom", IsActive = true, CooldownSeconds = 0,
             ParameterDefinitions = [new() { Key = "mode", Kind = ParameterKind.Choice, Options = ["keep"], DefaultValue = "keep" }], Parameters = new() { ["mode"] = "keep" } };
         Equal("keep", (await Run(custom.Id, custom))!.Parameters["mode"], "installed custom templates supported without whitelist");

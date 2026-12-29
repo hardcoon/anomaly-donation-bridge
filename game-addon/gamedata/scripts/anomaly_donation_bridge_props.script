@@ -81,6 +81,25 @@ function rain_slots(origin,count,spacing,height,sections,single_type)
     return slots
 end
 
+-- Translate an untouched plan once. Keep the chosen sections, spacing and
+-- height, and never recreate objects that have already entered ALife.
+function move_unstarted_rain(job,actor)
+    if job.cursor~=1 or next(job.waiting) or not job.origin then return false end
+    local pos=actor:position()
+    local lvid,gvid=actor:level_vertex_id(),actor:game_vertex_id()
+    if not pos or not lvid or lvid<0 or lvid>=4294967295 or not gvid or gvid<0 or gvid>=65535 then return false end
+    local old,slots=job.origin,{}
+    for i,slot in ipairs(job.slots) do
+        local p=slot.position
+        local x,y,z=pos.x+(p.x-old.x),pos.y+(p.y-old.y),pos.z+(p.z-old.z)
+        if not (math.abs(x)<1e7 and math.abs(y)<1e7 and math.abs(z)<1e7) then return false end
+        slots[i]={section=slot.section,position={x=x,y=y,z=z}}
+    end
+    job.level,job.lvid,job.gvid=level.name(),lvid,gvid
+    job.origin,job.slots={x=pos.x,y=pos.y,z=pos.z},slots
+    return true
+end
+
 function place_for_drop(object,shell,position)
     object:force_set_position(vector():set(position.x,position.y,position.z),true)
     shell:apply_force(0,-.001,0)

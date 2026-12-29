@@ -31,7 +31,7 @@ local function copy_job(job)
     -- Positions and types are fixed at launch. Share the immutable plan and
     -- copy only the progress that changes while the rain is running.
     local result={version=2,cursor=job.cursor,level=job.level,lvid=job.lvid,gvid=job.gvid,
-        detonate=job.detonate~=false,slots=job.slots,waiting={}}
+        origin=job.origin,detonate=job.detonate~=false,slots=job.slots,waiting={}}
     for i,r in ipairs(job.waiting or {}) do
         result.waiting[i]={id=r.id,name=r.name,slot=r.slot,placed=r.placed==true,attempts=r.attempts or 0,
             falling=r.falling==true,previous_vy=r.previous_vy,remaining_ms=r.remaining_ms or 120000,
@@ -59,6 +59,7 @@ local function read_saved()
         if type(slot)~="table" or not valid_point(slot.position) or
             not anomaly_donation_bridge_common.valid_section_id(slot.section) then return end
     end
+    if r.origin~=nil and not valid_point(r.origin) then return end
     if r.version==2 then
         if type(r.waiting)~="table" or #r.waiting>#r.slots or type(r.detonate)~="boolean" then return end
         local seen={}
@@ -145,7 +146,7 @@ local function execute(context)
     if not ok then return status,why end
     o=checked.options
     local a=db.actor;local origin=point(a:position())
-    local plan={version=2,cursor=1,level=level.name(),lvid=a:level_vertex_id(),gvid=a:game_vertex_id(),
+    local plan={version=2,cursor=1,level=level.name(),origin=origin,lvid=a:level_vertex_id(),gvid=a:game_vertex_id(),
         detonate=o.detonate,waiting={},
         slots=anomaly_donation_bridge_props.rain_slots(origin,o.count,o.spacing,o.height,o.sections,o.single_type)}
     -- The exact plan (including random picks) reaches ADB after before any
@@ -248,8 +249,13 @@ local function update()
     if not ready_frame or frame<ready_frame then ready_frame=frame;return end
     if frame-ready_frame<15 then return end
     if level.name()~=pending.level then
-        for _,r in ipairs(pending.waiting) do pcall(restore_offline,r) end
-        log("cancelled_on_different_level");pending=nil;persist();return
+        if pending.cursor==1 and pending.origin then
+            if not anomaly_donation_bridge_props.move_unstarted_rain(pending,a) then return end
+            persist()
+        else
+            for _,r in ipairs(pending.waiting) do pcall(restore_offline,r) end
+            log("cancelled_on_different_level");pending=nil;persist();return
+        end
     end
     local snapshot=anomaly_donation_bridge_catalog.snapshot()
     if not snapshot then return end

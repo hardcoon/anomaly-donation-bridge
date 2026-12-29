@@ -181,7 +181,7 @@ function busy_reason(action_id)
 				-- READY is coarse: keep transport alive when some commands may
 				-- run. Dispatch enforces the exact allowlist for every command.
 				if type(allowed)~="table" or next(allowed)==nil or action_id~=nil and allowed[action_id]~=true then
-					return "effect_in_progress"
+					return id == "teleport_random_level" and "level_changing" or "effect_in_progress"
 				end
 			end
 		end
@@ -376,6 +376,18 @@ function dispatch(action_id, context, params, before_execute)
 		end
 		if allowed ~= true then
 			if not valid_status(status) or status == "executed" then status = "rejected" end
+			-- Only a failed read-only precondition can be retried here. Never
+			-- convert an execution failure into a second attempt.
+			if status == "rejected" then
+				if reason == "catalog_unavailable" or
+					(reason == "catalog_revision_mismatch" and params.catalog_revision ~= nil) then
+					return "deferred", reason
+				end
+				if reason == "actor_unavailable" or reason == "actor_position_unavailable" or
+					reason == "actor_vertex_invalid" or reason == "current_level_unavailable" then
+					return "deferred", "game_loading"
+				end
+			end
 			return status, clean_reason(reason)
 		end
 	end

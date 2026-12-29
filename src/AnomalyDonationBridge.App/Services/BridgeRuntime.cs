@@ -1230,14 +1230,11 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             var action = preset.Clone();
             if (CatalogRevisionEnforcement.RequiresCatalog(action))
             {
-                if (!_catalogState.IsLive || _catalogState.Catalog is not { } catalog)
-                {
-                    await Voting.SetDeliveryNoteAsync("Победитель сохранён; ожидает свежий каталог игры.", token, round.Id).ConfigureAwait(false);
-                    return;
-                }
-                DynamicCatalogBinding.Apply(catalog, new[] { action });
+                if (_catalogState is { IsLive: true, Catalog: { } catalog })
+                    DynamicCatalogBinding.Apply(catalog, [action]);
+                else action.CatalogRevision = null;
             }
-            if (!IsHandlerAvailable(action.HandlerId) || action.Validate().Count > 0)
+            if (!IsHandlerAvailable(action.HandlerId) || action.ValidateForQueue().Count > 0)
             {
                 await Voting.SetDeliveryNoteAsync("Победитель сохранён; его шаблон сейчас недоступен или не прошёл проверку.", token, round.Id).ConfigureAwait(false);
                 return;
@@ -1473,11 +1470,13 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             ?? _presets.FirstOrDefault(item =>
                 string.Equals(item.HandlerId, entry.HandlerId, StringComparison.Ordinal))?.Clone()
             ?? throw new InvalidOperationException("Скрипт этого действия больше не установлен.");
-        if (_catalogState.Catalog is { } catalog && CatalogRevisionEnforcement.RequiresCatalog(action))
+        if (CatalogRevisionEnforcement.RequiresCatalog(action))
         {
-            DynamicCatalogBinding.Apply(catalog, [action]);
+            if (_catalogState is { IsLive: true, Catalog: { } catalog })
+                DynamicCatalogBinding.Apply(catalog, [action]);
+            else action.CatalogRevision = null;
         }
-        EnsureActionCanExecute(action);
+        EnsureActionCanExecute(action, allowCatalogWait: true);
         return action;
     }
 
@@ -1962,7 +1961,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         }
     }
 
-    private void EnsureActionCanExecute(ActionDefinition action)
+    private void EnsureActionCanExecute(ActionDefinition action, bool allowCatalogWait = false)
     {
         if (!IsHandlerAvailable(action.HandlerId))
         {
@@ -1973,7 +1972,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         {
             throw new InvalidOperationException("Установленная версия игрового аддона не объявила этот шаблон.");
         }
-        if (CatalogRevisionEnforcement.RequiresCatalog(action) &&
+        if (!allowCatalogWait && CatalogRevisionEnforcement.RequiresCatalog(action) &&
             (!_catalogState.IsLive || _catalogState.Catalog is null || action.CatalogRevision != _catalogState.Catalog.Revision))
         {
             throw new InvalidOperationException(

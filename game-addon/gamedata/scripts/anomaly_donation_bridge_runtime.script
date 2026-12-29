@@ -1,5 +1,5 @@
 local C = {
-	ADDON_VERSION = "1.0.209", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
+	ADDON_VERSION = "1.0.210", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
 	RETRY_MS = 1000, LOAD_GRACE_MS = 1500, MAX_EVENTS = 8,
 	RECENT_LIMIT = 256, CATALOG_RECORDS_PER_UPDATE = 32
 }
@@ -70,6 +70,9 @@ local function window_shown(window)
 end
 
 local function menu_visible()
+	if type(Check_UI) == "function" and Check_UI() then return true end
+	if actor_menu and type(actor_menu.is_hud_free) == "function" and not actor_menu.is_hud_free() then return true end
+	if type(_GUIs) == "table" and next(_GUIs) ~= nil then return true end
 	local actor_menu = rawget(_G, "ActorMenu")
 	if actor_menu and type(actor_menu.get_actor_menu) == "function" then
 		local ok, menu = pcall(actor_menu.get_actor_menu)
@@ -91,12 +94,23 @@ local function cutscene_active()
 	return false
 end
 
+local function engine_wait_reason()
+	if type(app_ready) == "function" and not app_ready() then return "game_loading" end
+	local dev = device()
+	if not dev or (tonumber(dev.precache_frame) or 0) > 0 then return "game_loading" end
+	if (type(dev.is_paused) == "function" and dev:is_paused()) or
+		(tonumber(dev.f_time_delta) or 0) <= 0 then return "game_paused" end
+end
+
 local function readiness(now)
 	if state.transitioning then return false, "level_changing" end
 	if now < (state.loading_until_ms or 0) then return false, "game_loading" end
 	if level == nil or type(level.present) ~= "function" or not level.present() then
 		return false, "level_unavailable"
 	end
+	local ok, wait_reason = pcall(engine_wait_reason)
+	if not ok then return false, "game_loading" end
+	if wait_reason then return false, wait_reason end
 	if db == nil or db.actor == nil then return false, "actor_unavailable" end
 	local actor = db.actor
 	local alive_ok, alive = pcall(function() return actor:alive() end)
@@ -119,11 +133,8 @@ local function readiness(now)
 		local busy=anomaly_donation_bridge_registry.busy_reason()
 		if busy then return false,busy end
 	end
-	if menu_visible() then return false, "game_menu_open" end
-	local device_ok, frame_delta = pcall(function() return device().f_time_delta end)
-	if device_ok and tonumber(frame_delta) ~= nil and tonumber(frame_delta) <= 0 then
-		return false, "game_paused"
-	end
+	local menu_ok, shown = pcall(menu_visible)
+	if not menu_ok or shown then return false, "game_menu_open" end
 	return true, btr and "actor_in_btr" or "ok", actor
 end
 
@@ -601,7 +612,11 @@ local function handle_event(fields, now)
 		end
 		return true
 	elseif kind == "PING" and (#fields == 1 or #fields == 2) then
-		if #fields == 2 then return send({ "PONG", fields[2] }) end
+		-- Publish any readiness change before confirming the pre-send probe.
+		if #fields == 2 then
+			if not send_status(now, false) then return false end
+			return send({ "PONG", fields[2] })
+		end
 		return send({ "PONG" })
 	elseif kind == "COMMAND" then
 		return handle_command(fields, now)

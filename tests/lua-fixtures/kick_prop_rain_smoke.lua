@@ -371,4 +371,19 @@ fresh(true);blocked=true;launch("hardcoon.adb.prop_rain",rain_params({count="2"}
 check(#creates==2,"Uncertain creation duplicated objects")
 fresh(true);launch("hardcoon.adb.prop_rain",rain_params({count="2"}));saved.adb_prop_rain_v1.slots[1].position.y=0/0
 descriptors["hardcoon.adb.prop_rain"].on_game_load();tick();tick(15);check(#creates==0,"Malformed saved plan executed")
+-- A transition between arming and the first ALife spawn moves the plan exactly once.
+fresh(true);launch("hardcoon.adb.prop_rain",rain_params({count="3"}))
+local pending_plan=copy(saved.adb_prop_rain_v1)
+descriptors["hardcoon.adb.prop_rain"].on_level_changing()
+level.name=function() return "l02_garbage" end
+db.actor.position=function() return {x=42,y=14,z=50} end
+descriptors["hardcoon.adb.prop_rain"].on_game_load()
+precache=8;tick(25);check(#creates==0,"Barrels spawned in precache")
+precache=0;finish_rain()
+check(#creates==3 and creates[1].position.x==40 and creates[1].position.y==64 and
+    creates[1].position.z==48,"Unstarted rain lost or used old coordinates")
+for i,slot in ipairs(pending_plan.slots) do check(creates[i].section==slot.section,"Rain rolled again") end
+fresh(true);launch("hardcoon.adb.prop_rain",rain_params({count="5"}));tick(15)
+level.name=function() return "l02_garbage" end;tick(25)
+check(#creates==2,"A partial rain restarted on the new level")
 print("PASS kick/explosive rain physics: native takeoff/pain sound, restored explosives, ground snap, sleeping/delayed shells, impact-only detonation, checkbox, saves, ownership and bounded spawning ("..checks.." checks).")

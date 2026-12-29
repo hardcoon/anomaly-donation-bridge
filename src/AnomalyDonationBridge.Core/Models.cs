@@ -176,7 +176,9 @@ public sealed class ParameterDefinition
         MinimumSelections = MinimumSelections
     };
 
-    public string? Validate(string? value)
+    public string? Validate(string? value) => Validate(value, deferCatalog: false);
+
+    internal string? Validate(string? value, bool deferCatalog)
     {
         value ??= string.Empty;
         if (!Validation.ParameterKey().IsMatch(Key))
@@ -198,7 +200,7 @@ public sealed class ParameterDefinition
                     return $"Для параметра «{DisplayName}» не выбрана секция из каталога игры";
                 }
 
-                return Options.Contains(value, StringComparer.OrdinalIgnoreCase)
+                return deferCatalog || Options.Contains(value, StringComparer.OrdinalIgnoreCase)
                     ? null
                     : $"Секция «{value}» для параметра «{DisplayName}» отсутствует в свежем безопасном каталоге";
             }
@@ -228,6 +230,7 @@ public sealed class ParameterDefinition
             if (ActiveTemplateSelection.IsParameter(this))
                 return selected.All(id => Validation.InstanceId().IsMatch(id))
                     ? null : "Список активных шаблонов содержит недопустимый идентификатор";
+            if (deferCatalog && CatalogKind is not null) return null;
             var unknown = selected.FirstOrDefault(option =>
                 !Options.Contains(option, StringComparer.OrdinalIgnoreCase));
             return unknown is null
@@ -337,7 +340,13 @@ public sealed class ActionDefinition
 
     public static string NewInstanceId() => Guid.NewGuid().ToString("N");
 
-    public IReadOnlyList<string> Validate()
+    public IReadOnlyList<string> Validate() => Validate(deferCatalog: false);
+
+    // Offline options can be empty or belong to the previous level. Keep all
+    // structural checks, then check membership against the live catalog at send.
+    public IReadOnlyList<string> ValidateForQueue() => Validate(deferCatalog: CatalogRevision is null);
+
+    private IReadOnlyList<string> Validate(bool deferCatalog)
     {
         var errors = new List<string>();
         if (!Validation.InstanceId().IsMatch(Id))
@@ -374,7 +383,7 @@ public sealed class ActionDefinition
                 continue;
             }
             Parameters.TryGetValue(definition.Key, out var value);
-            var error = definition.Validate(value ?? definition.DefaultValue);
+            var error = definition.Validate(value ?? definition.DefaultValue, deferCatalog);
             if (error is not null)
             {
                 errors.Add(error);
@@ -390,7 +399,7 @@ public sealed class ActionDefinition
             {
                 var entry = ItemSpawns[index];
                 if (!Validation.ItemSection().IsMatch(entry.ItemId) ||
-                    itemDefinition?.Validate(entry.ItemId) is not null)
+                    itemDefinition?.Validate(entry.ItemId, deferCatalog) is not null)
                 {
                     errors.Add($"{DisplayName}: недопустимый предмет в строке {index + 1}");
                 }
@@ -412,7 +421,7 @@ public sealed class ActionDefinition
             {
                 var entry = SpawnGroups[index];
                 if (!Validation.ItemSection().IsMatch(entry.VariantId) ||
-                    variantDefinition?.Validate(entry.VariantId) is not null)
+                    variantDefinition?.Validate(entry.VariantId, deferCatalog) is not null)
                     errors.Add($"{DisplayName}: недопустимая секция в строке {index + 1}");
                 if (entry.Count is < 1 or > 99)
                     errors.Add($"{DisplayName}: количество в строке {index + 1} должно быть от 1 до 99");

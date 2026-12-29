@@ -247,12 +247,12 @@ local function can_execute(context, params)
 	local ready, api_reason = supported()
 	if not ready then return false, "rejected", api_reason end
 	if pending_change and now_ms() >= pending_until then clear_arrival() end
-	if pending_change or arrival_job and arrival_job.loaded then return false, "rejected", "level_change_already_requested" end
+	if pending_change or arrival_job and arrival_job.loaded then return false, "deferred", "level_change_already_requested" end
 	local entries, catalog_error = safe_selected_levels(params)
 	if entries == nil then return false, "rejected", catalog_error end
 	local current_ok, current = pcall(function() return level.name() end)
 	if not current_ok or type(current) ~= "string" or current == "" then
-		return false, "rejected", "current_level_unavailable"
+		return false, "deferred", "level_unavailable"
 	end
 	local selected_levels = {}
 	for _, entry in ipairs(entries) do
@@ -285,10 +285,10 @@ end
 
 local function execute(context)
 	if pending_change and now_ms() >= pending_until then clear_arrival() end
-	if pending_change or arrival_job and arrival_job.loaded then return "rejected", "level_change_already_requested" end
+	if pending_change or arrival_job and arrival_job.loaded then return "deferred", "level_change_already_requested" end
 	local current_ok, current = pcall(function() return level.name() end)
 	if not current_ok or current ~= context.options.current then
-		return "rejected", "level_changed_before_request"
+		return "deferred", "level_changing"
 	end
 	pending_change = true
 	pending_until = now_ms() + 10000
@@ -318,6 +318,9 @@ function on_game_start()
 		"teleport_random_level", {
 			can_execute = can_execute, execute = execute, update = update_arrival,
 			is_supported = supported,
+			-- JumpToLevel can return before on_level_changing. Keep the queue
+			-- paused through the destination's final actor placement as well.
+			is_blocking = function() return pending_change or arrival_job ~= nil end,
 			on_game_load = load_arrival,
 			on_level_changing = function()
 				if arrival_job and arrival_job.loaded then clear_arrival()

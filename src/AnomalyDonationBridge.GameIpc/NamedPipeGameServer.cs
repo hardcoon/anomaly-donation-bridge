@@ -57,6 +57,7 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
     private CatalogSnapshot? _catalog;
     private CatalogInfoMessage? _catalogInfo;
     private bool _catalogSyncActive;
+    private long _nextQueueCatalogRequest;
 
     public NamedPipeGameServer(string applicationVersion)
         : this(
@@ -220,11 +221,9 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
     public async Task SendAsync(GameCommand command, CancellationToken cancellationToken = default)
     {
         var validation = Prepare(command);
-        if (!validation.IsValid)
-        {
-            if (validation.IsTransient) throw new GameNotReadyBeforeSendException(validation.Reason);
-            throw new InvalidOperationException(validation.Reason);
-        }
+        // The catalog or connection may change after the queue preflight.
+        // No command has been written, so revalidate on the next pass.
+        if (!validation.IsValid) throw new GameNotReadyBeforeSendException(validation.Reason);
 
         NamedPipeServerStream pipe;
         int gameProcessId;
@@ -288,7 +287,24 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
 
     public Func<GameCommand, CapabilitySet, CatalogCommandValidationResult>? AdditionalCommandPolicy { get; set; }
 
-    public CatalogCommandValidationResult Prepare(GameCommand command)
+    public async ValueTask<CatalogCommandValidationResult> PrepareQueuedAsync(
+        GameCommand command, ActionDefinition action, CancellationToken token)
+    {
+        var result = Prepare(command, action);
+        if (result.IsTransient && CatalogRevisionEnforcement.RequiresCatalog(action))
+        {
+            try { await RequestCatalogAsync(onlyIfMissing: true, token).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                // A disconnect during GET_CATALOG leaves the original command unsent.
+            }
+        }
+        return result;
+    }
+
+    public CatalogCommandValidationResult Prepare(GameCommand command) => Prepare(command, null);
+
+    private CatalogCommandValidationResult Prepare(GameCommand command, ActionDefinition? queuedAction)
     {
         ArgumentNullException.ThrowIfNull(command);
         CapabilitySet capabilities;
@@ -317,7 +333,9 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
                 $"Установленный игровой аддон не объявил обработчик {command.ActionId}.");
         }
 
-        var catalogValidation = CatalogRevisionEnforcement.Validate(command, catalog);
+        var catalogValidation = queuedAction is null
+            ? CatalogRevisionEnforcement.Validate(command, catalog)
+            : CatalogRevisionEnforcement.PrepareQueued(command, queuedAction, catalog);
         if (!catalogValidation.IsValid)
         {
             return catalogValidation;
@@ -337,11 +355,18 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
         return CatalogCommandValidationResult.Valid;
     }
 
-    public async Task RequestCatalogAsync(CancellationToken cancellationToken = default)
+    public Task RequestCatalogAsync(CancellationToken cancellationToken = default) =>
+        RequestCatalogAsync(onlyIfMissing: false, cancellationToken);
+
+    private async Task RequestCatalogAsync(bool onlyIfMissing, CancellationToken cancellationToken)
     {
         NamedPipeServerStream pipe;
         lock (_stateGate)
         {
+            if (onlyIfMissing && (!_gameReady || _catalog is not null || _catalogSyncActive ||
+                !_capabilities.SupportsCapability("dynamic_catalog") ||
+                Environment.TickCount64 < _nextQueueCatalogRequest)) return;
+            _nextQueueCatalogRequest = Environment.TickCount64 + 5000;
             pipe = _activePipe is { IsConnected: true } connected
                 ? connected
                 : throw new InvalidOperationException("Игра не подключена.");
@@ -600,6 +625,8 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
             _heartbeatSuspended = false;
             _addonVersion = hello.AddonVersion;
             _gameProcessId = hello.GameProcessId;
+            // Give the identity handshake time to reuse a matching local cache.
+            _nextQueueCatalogRequest = Environment.TickCount64 + 2000;
             _capabilities = CapabilitySet.Empty;
             _catalog = null;
             _catalogInfo = null;
@@ -679,8 +706,21 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
                         break;
                     }
                     case ResultMessage result:
-                        if (_awaitingResults.TryRemove(result.Result.CommandId, out _))
+                        if (_awaitingResults.TryRemove(result.Result.CommandId, out var completed))
                         {
+                            if (result.Result.Status == GameResultStatus.Deferred &&
+                                result.Result.Reason is "catalog_revision_mismatch" or "catalog_unavailable")
+                            {
+                                lock (_stateGate)
+                                {
+                                    if (_catalog?.Revision == completed.Command.CatalogRevision)
+                                    {
+                                        _catalog = null;
+                                        _catalogInfo = null;
+                                        _nextQueueCatalogRequest = Environment.TickCount64 + 1000;
+                                    }
+                                }
+                            }
                             ResultReceived?.Invoke(result.Result);
                         }
                         break;
@@ -719,6 +759,7 @@ public sealed partial class NamedPipeGameServer : IGameCommandTransport, IGameCo
                     case CatalogInfoMessage catalogInfo:
                         lock (_stateGate)
                         {
+                            if (_catalog?.Revision != catalogInfo.Revision) _catalog = null;
                             _catalogInfo = catalogInfo;
                         }
                         CatalogInfoChanged?.Invoke(catalogInfo);

@@ -361,7 +361,11 @@ local function update()
     if clearing then clear_batch(frame); return end
     if not ready_frame or frame < ready_frame then ready_frame = frame; return end
     if frame - ready_frame < 15 then return end
-    if level.name() ~= pending.level then pending = nil; persist(); return end
+    if level.name() ~= pending.level then
+        if pending.cursor ~= 1 then pending = nil; persist(); return end
+        if not anomaly_donation_bridge_props.move_unstarted_rain(pending, actor) then return end
+        persist()
+    end
     update_bodies()
     if pending.cursor <= #pending.slots then
         local catalog = anomaly_donation_bridge_catalog.snapshot()

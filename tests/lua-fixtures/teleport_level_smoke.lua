@@ -91,12 +91,17 @@ local function arrive()
     handler.on_game_load()
     local before=#moves
     tick(800)
+    if state[KEY] then assert(handler.is_blocking(),"Arrival still pending") end
     assert(#moves==before,"Arrival teleported before the post-spawn safety delay")
     settle()
 end
 -- Arrival scans the actual common helper's entire graph, well beyond 2000m
 -- and without the ordinary near-entry height band. No parameters were added.
-request();assert(#moves==0);arrive()
+request();assert(#moves==0)
+assert(anomaly_donation_bridge_registry.busy_reason()=="level_changing","Commands slipped in after JumpToLevel")
+assert(select(2,handler.can_execute({},{level_sections="l02_garbage",catalog_revision="rev"}))=="deferred")
+arrive()
+assert(not anomaly_donation_bridge_registry.busy_reason(),"Completed arrival did not release queue")
 assert(#moves==1 and moves[1].z==5000 and state[KEY]==nil)
 assert(#logs==0,"Ordinary successful travel must remain quiet")
 for _=1,3 do clock=clock+1000;handler.update(clock);handler.on_game_load() end

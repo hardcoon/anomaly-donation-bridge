@@ -24,6 +24,7 @@ internal static partial class Program
             ("selected random never falls back to the preset catalogue", TestRandomAllItemOptInAsync),
             ("preflight rejects before SENT", TestPreflightRejectionAsync),
             ("death/reload waits for fresh catalog without losing queued effect", TestCatalogReloadQueueAsync),
+            ("spawn, inventory and rain wait through game transitions", TestQueueTransitionsAsync),
             ("named-pipe session", TestNamedPipeSessionAsync),
             ("heartbeat suspension preserves session", TestHeartbeatSuspensionAsync),
             ("stopped game loop blocks command delivery", TestStoppedGameLoopBlocksDeliveryAsync),
@@ -549,6 +550,78 @@ internal static partial class Program
             "preflight rejection recorded in history");
     }
 
+    private static async Task TestQueueTransitionsAsync()
+    {
+        var entries = TestEntries();
+        entries.Add(Entry("barrel", CatalogEntryKind.DynamicProp, "Barrel", "explosive_props",
+            CatalogStrength.Unclassified) with { NativeClass = "S_EXPLO" });
+        var live = new CatalogSnapshot(new CatalogRevision("after:2"), CatalogContentHash.Compute(entries), entries);
+        var presets = DefaultActionCatalog.CreatePresets().Where(a => a.HandlerId is
+            "spawn_mutants" or "spawn_npcs" or "spawn_random_mutants" or "spawn_random_npcs" or
+            "spawn_npc_squads" or "spawn_mutant_squads" or "spawn_random_hostile_squad" or
+            "spawn_random_mutant_pack" or "spawn_items" or "spawn_mutant_companion" or "spawn_anomaly").ToList();
+        Equal(11, presets.Count, "missing catalog scenario");
+        presets.Add(new ActionDefinition
+        {
+            HandlerId = "hardcoon.adb.prop_rain", DisplayName = "Rain",
+            ParameterDefinitions = [new ParameterDefinition { Key = "prop_sections", Kind = ParameterKind.MultiChoice,
+                CatalogKind = CatalogEntryKind.DynamicProp, CatalogNativeClasses = ["S_EXPLO"] }],
+            Parameters = new() { ["prop_sections"] = "barrel" }
+        });
+        DynamicCatalogBinding.Apply(live, presets);
+        var items = presets.Single(p => p.HandlerId == "spawn_items");
+        items.ItemSpawns = [new() { ItemId = "wpn_pm", Count = 2 }, new() { ItemId = "novice_outfit", Count = 1 },
+            new() { ItemId = "helm_m40", Count = 1 }, new() { ItemId = "medkit", Count = 4 }];
+        var policy = new QueuePolicy();
+        foreach (var preset in presets)
+        foreach (var reason in new[] { "game_loading", "game_menu_open", "actor_dead", "level_changing",
+            "game_paused", "catalog_revision_mismatch" })
+        {
+            var action = preset.CloneAsNewInstance();
+            action.IsActive = true;
+            action.Triggers = [new() { Amount = 3m }];
+            action.CatalogRevision = reason == "level_changing" ? new CatalogRevision("before:1") : null;
+            if (action.CatalogRevision is null)
+                foreach (var definition in action.ParameterDefinitions.Where(d => d.CatalogKind is not null))
+                    definition.Options.Clear();
+            var history = new InMemoryHistorySink();
+            var queue = new DonationDispatcher(new InMemoryProcessedDonationStore(), history);
+            var transport = new CatalogTransport(live) { IsGameReady = false, CatalogReady = false };
+            var label = action.HandlerId + "/" + reason;
+            Equal(DispatchState.Queued, await queue.EnqueueAsync(Donation(3m), [action], policy), label);
+            var id = Single(history.Entries).CommandId;
+            await queue.DrainAsync(transport, policy);
+            transport.IsGameReady = true;
+            await queue.DrainAsync(transport, policy);
+            Equal(0, transport.Commands.Count, label + " no premature send");
+            transport.CatalogReady = true;
+            await queue.DrainAsync(transport, policy);
+            var command = Single(transport.Commands);
+            Equal(id, command.CommandId, label + " original ID");
+            Equal(live.Revision, command.CatalogRevision!.Value, label + " fresh revision");
+            foreach (var parameter in action.EffectiveParameters())
+                Equal(parameter.Value, command.Parameters[parameter.Key], label + " " + parameter.Key);
+            // The game can switch state after the last PONG, before COMMAND.
+            await queue.EnqueueActionAsync(Donation(4m), presets[0].CloneAsNewInstance(), policy);
+            await queue.CompleteAsync(new() { CommandId = id, Status = GameResultStatus.Deferred, Reason = reason });
+            await queue.DrainAsync(transport, policy);
+            Equal(2, transport.Commands.Count, label + " retry without consuming cooldown");
+            Equal(id, transport.Commands[1].CommandId, label + " same position after race");
+            await queue.CompleteAsync(new() { CommandId = id, Status = GameResultStatus.Executed });
+            await queue.DrainAsync(transport, policy);
+            Equal(1, history.Entries.Count(e => e.CommandId == id && e.State == DispatchState.Executed), label);
+            True(history.Entries.All(e => e.State != DispatchState.Rejected), label);
+        }
+        foreach (var action in presets)
+        {
+            var command = new GameCommand { ActionId = action.HandlerId, CatalogRevision = new CatalogRevision("old"),
+                Parameters = new(action.EffectiveParameters()) };
+            var empty = new CatalogSnapshot(new CatalogRevision("empty"), CatalogContentHash.Compute([]), []);
+            var invalid = CatalogRevisionEnforcement.PrepareQueued(command, action, empty);
+            True(!invalid.IsValid && !invalid.IsTransient, action.HandlerId + " cannot replace missing selections");
+        }
+    }
+
     private static async Task TestCatalogReloadQueueAsync()
     {
         const string handler = "hardcoon.adb.mutant_companion_v2";
@@ -649,6 +722,7 @@ internal static partial class Program
         Equal(0, server.AwaitingResultCount, "unsent V2 is not in flight");
         True(history.Entries.All(entry => entry.State == DispatchState.Queued), "catalog race is not uncertain or rejected");
 
+        snapshot = Snapshot("reload-queue:2");
         await writer.WriteLineAsync($"CATALOG_BEGIN\t{snapshot.Revision.Value}\t{snapshot.Entries.Count}\t{snapshot.ContentHash}");
         await WaitUntilAsync(() => server.IsCatalogSynchronizing, token);
         await dispatcher.DrainAsync(server, policy, token);
@@ -670,6 +744,7 @@ internal static partial class Program
         Equal("COMMAND", fields[0], "fresh catalog releases queued V2");
         Equal(commandId, fields[1], "reload retains original command ID");
         var parameters = PipeProtocol.ParseStructuredParameters(PipeProtocol.PercentDecode(fields[6]));
+        Equal(snapshot.Revision.Value, parameters["catalog_revision"], "queued command revalidated against new revision");
         Equal(donation.Username, parameters["donor_name"], "reload keeps donor name");
         Equal("m_dog", parameters["mutant_sections"], "reload keeps selected mutant");
         await writer.WriteLineAsync($"RESULT\t{commandId}\texecuted\tok");
@@ -1356,8 +1431,13 @@ internal static partial class Program
     private sealed class CatalogTransport(CatalogSnapshot snapshot) : IGameCommandTransport, IGameCommandPreflight
     {
         public bool IsConnected => true;
-        public bool IsGameReady => true;
+        public bool IsGameReady { get; set; } = true;
+        public bool CatalogReady { get; set; } = true;
         public List<GameCommand> Commands { get; } = [];
+        public ValueTask<CatalogCommandValidationResult> PrepareQueuedAsync(
+            GameCommand command, ActionDefinition action, CancellationToken token) =>
+            ValueTask.FromResult(CatalogRevisionEnforcement.PrepareQueued(command, action,
+                CatalogReady ? snapshot : null));
         public CatalogCommandValidationResult Prepare(GameCommand command) =>
             CatalogRevisionEnforcement.Validate(command, snapshot);
         public Task SendAsync(GameCommand command, CancellationToken cancellationToken = default)

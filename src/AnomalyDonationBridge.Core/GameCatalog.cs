@@ -422,6 +422,42 @@ public static class CatalogRevisionEnforcement
                action.ParameterDefinitions.Any(definition => definition.CatalogKind is not null);
     }
 
+    // Only the dispatcher owns a queued action and its original schema.
+    // Raw IPC commands still have to supply an exact, current revision.
+    public static CatalogCommandValidationResult PrepareQueued(
+        GameCommand command, ActionDefinition action, CatalogSnapshot? currentCatalog)
+    {
+        if (command.ActionId != action.HandlerId || command.Parameters.ContainsKey(RevisionParameterKey))
+            return CatalogCommandValidationResult.Invalid("Повреждены параметры команды в очереди.");
+        if (!RequiresCatalog(action)) return Validate(command, currentCatalog);
+        if (currentCatalog is null)
+            return CatalogCommandValidationResult.Awaiting("Ожидание свежего каталога игры.");
+
+        // Check the saved wire values, never substitute new defaults or reroll
+        // a selection. Built-in rules below also decode item and squad bundles.
+        if (action.ParameterDefinitions.Any(d => d.CatalogKind is not null))
+        {
+            var bound = action.Clone();
+            DynamicCatalogBinding.Apply(currentCatalog, [bound]);
+            foreach (var definition in bound.ParameterDefinitions.Where(d => d.CatalogKind is not null))
+            {
+                if (definition.Key == "section_id" &&
+                    (command.ActionId == ItemBundleCodec.HandlerId || SpawnGroupBundleCodec.Supports(command.ActionId) ||
+                     command.ActionId is "spawn_named_companion" or "hardcoon.adb.special_companion" &&
+                     command.Parameters.GetValueOrDefault("random_npc") == "true")) continue;
+                if (command.ActionId == "teleport_random_level" && definition.Key == "level_sections")
+                    continue; // Its rule permits a subset of the original destinations.
+                if (definition.Validate(command.Parameters.GetValueOrDefault(definition.Key)) is { } error)
+                    return CatalogCommandValidationResult.Invalid(error);
+            }
+        }
+        var previous = command.CatalogRevision;
+        command.CatalogRevision = currentCatalog.Revision;
+        var validation = Validate(command, currentCatalog);
+        if (!validation.IsValid) command.CatalogRevision = previous;
+        return validation;
+    }
+
     public static CatalogCommandValidationResult Validate(
         GameCommand command,
         CatalogSnapshot? currentCatalog)

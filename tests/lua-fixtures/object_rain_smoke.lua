@@ -269,4 +269,12 @@ assert(#spawned - count_before == 999, "The maximum-size rain did not survive lo
 assert(clear() == "executed")
 run_until_done()
 assert(#releases == 1009 and objects[reused.id] == reused and objects[80] == map_prop)
+start("rain4", "true", "3")
+action.on_level_changing()
+current_level = "l03_agroprom"
+db.actor.position = function() return vector():set(44, 2, 24) end
+action.on_game_load()
+local previous = #spawned
+run_until_done()
+assert(#spawned == previous + 3 and spawned[#spawned].drop_y == 52, "Unstarted object rain lost on travel")
 print("Object rain smoke passed: both random modes, 999 objects, save resume, cross-level cleanup, and reused IDs.")
