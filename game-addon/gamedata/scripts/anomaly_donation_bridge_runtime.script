@@ -1,5 +1,5 @@
 local C = {
-	ADDON_VERSION = "1.0.208", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
+	ADDON_VERSION = "1.0.209", PROTOCOL_VERSION = "1", UPDATE_MS = 100,
 	RETRY_MS = 1000, LOAD_GRACE_MS = 1500, MAX_EVENTS = 8,
 	RECENT_LIMIT = 256, CATALOG_RECORDS_PER_UPDATE = 32
 }
@@ -168,14 +168,15 @@ function detect_engine_profile()
 		if version ~= "" then label = label .. "@" .. version end
 		label = profile_text(label, "unknown", 256)
 		local normalized = name:upper()
-		if normalized == "MODDED EXES MT-TEST" then
+		-- Keep the existing wire ID for both names of the MT branch.
+		if normalized == "MODDED EXES MT-TEST" or normalized == "MODDED EXES MT" then
 			return "xray_monolith_mt_test", label
 		end
 		if normalized == "MODDED EXES" then
 			return "xray_monolith_standard", label
 		end
 		-- Old/custom builds expose only an integer date.  Absence of the official
-		-- name API cannot distinguish Standard from MT-TEST, so never guess.
+		-- name API cannot distinguish Standard from MT, so never guess.
 		return "unknown", label
 	end
 	if game_version:find("1.5.3", 1, true) then

@@ -1,9 +1,40 @@
+using System.Globalization;
+using AnomalyDonationBridge.Core;
 using AnomalyDonationBridge.GameIpc;
 
 namespace AnomalyDonationBridge.App.Services;
 
 internal static class GameStatusPresentation
 {
+    public static string EngineLabel(CapabilitySet capabilities)
+    {
+        // The addon sends game+engine@build. Older addons still report Unknown
+        // for the renamed MT branch, but send its exact name in the same field.
+        if (capabilities.Profile is EngineProfile.XRayMonolithMtTest or EngineProfile.Unknown)
+        {
+            var parts = capabilities.EngineVersion.Split('+', 2);
+            if (parts.Length == 2)
+            {
+                var engine = parts[1].Split('@', 2);
+                if (engine[0].Equals("Modded Exes MT", StringComparison.OrdinalIgnoreCase))
+                {
+                    return engine.Length == 2 && DateTime.TryParseExact(engine[1], "yyyyMMdd",
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out var build)
+                        ? "Modded Exes MT " + build.ToString("yyyy.MM.dd", CultureInfo.InvariantCulture)
+                        : "Modded Exes MT";
+                }
+            }
+        }
+
+        return capabilities.Profile switch
+        {
+            EngineProfile.Anomaly153Vanilla => "Anomaly 1.5.3 vanilla",
+            EngineProfile.XRayMonolithStandard => "xray-monolith standard",
+            EngineProfile.XRayMonolithMtTest => "xray-monolith MT-TEST",
+            _ => "Неизвестный совместимый движок"
+        };
+    }
+
     public static string Connection(GameConnectionSnapshot snapshot)
     {
         var reason = DescribeReason(snapshot.Reason);

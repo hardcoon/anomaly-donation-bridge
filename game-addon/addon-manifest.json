@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "AnomalyDonationBridge",
-  "addonVersion": "1.0.208",
+  "addonVersion": "1.0.209",
   "protocolVersion": "1",
   "pipeName": "AnomalyDonationBridge.v1",
   "files": [
@@ -155,7 +155,7 @@
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_runtime.script",
-      "sha256": "190E8CF07F21026FDE8C9EAD4AE6BCC6AE93E5B6B2089A0AE6EC09B074E4AC00"
+      "sha256": "5D63F105630C93EA6366A6119EEB2FBEDE961BBE08B857B01308C7CE406C6ACD"
     },
     {
       "path": "gamedata/scripts/anomaly_donation_bridge_sha256.script",

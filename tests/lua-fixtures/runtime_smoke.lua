@@ -144,6 +144,10 @@ get_modded_exes_name = function() return "Modded Exes" end
 assert(select(1, runtime.detect_engine_profile()) == "xray_monolith_standard")
 get_modded_exes_name = function() return "Modded Exes MT-TEST" end
 assert(select(1, runtime.detect_engine_profile()) == "xray_monolith_mt_test")
+get_modded_exes_name = function() return "Modded Exes MT" end
+get_modded_exes_version = function() return 20261226 end
+local mt_profile, mt_label = runtime.detect_engine_profile()
+assert(mt_profile == "xray_monolith_mt_test" and mt_label:find("+Modded Exes MT@20261226", 1, true))
 get_modded_exes_name = function() return "Unrecognized Custom Exes" end
 assert(select(1, runtime.detect_engine_profile()) == "unknown")
 get_modded_exes_name = function()

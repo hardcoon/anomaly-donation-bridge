@@ -683,6 +683,22 @@ internal static class Program
 
     private static Task GameStatusPresentationAsync()
     {
+        static string Label(EngineProfile profile, string version) =>
+            GameStatusPresentation.EngineLabel(CapabilitySet.Create(profile, version, null, null));
+
+        const string mt = "1.5.3+Modded Exes MT@20261226";
+        Assert(Label(EngineProfile.XRayMonolithMtTest, mt) == "Modded Exes MT 2026.12.26" &&
+               Label(EngineProfile.Unknown, mt) == "Modded Exes MT 2026.12.26",
+            "The MT engine must be identified with both current and older addons.");
+        Assert(Label(EngineProfile.XRayMonolithMtTest, "1.5.3+Modded Exes MT-TEST@20260722") == "xray-monolith MT-TEST" &&
+               Label(EngineProfile.XRayMonolithStandard, "1.5.3+Modded Exes@20261226") == "xray-monolith standard" &&
+               Label(EngineProfile.Anomaly153Vanilla, "1.5.3") == "Anomaly 1.5.3 vanilla",
+            "A legacy engine label changed.");
+        Assert(Label(EngineProfile.Unknown, "1.5.3+Modded Exes MT custom@20261226") == "Неизвестный совместимый движок" &&
+               Label(EngineProfile.Unknown, "1.5.3+Modded Exes@20261226") == "Неизвестный совместимый движок" &&
+               Label(EngineProfile.XRayMonolithMtTest, "1.5.3+Modded Exes MT@20260231") == "Modded Exes MT",
+            "Do not infer MT from a prefix or a date, or display an invalid build date.");
+
         var failure = GameStatusPresentation.CatalogFailure("section_enumeration_failed");
         Assert(failure is not null &&
             failure.Contains("ошибка обхода секций игры", StringComparison.Ordinal) &&

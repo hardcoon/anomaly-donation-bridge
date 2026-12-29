@@ -264,7 +264,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             {
                 _catalogState = _catalogState with
                 {
-                    Status = $"{EngineProfileLabel(_catalogState.Capabilities.Profile)} · каталог недоступен: {catalogFailure}"
+                    Status = $"{GameStatusPresentation.EngineLabel(_catalogState.Capabilities)} · каталог недоступен: {catalogFailure}"
                 };
                 CatalogStateChanged?.Invoke(_catalogState);
             }
@@ -285,10 +285,10 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
                 Status = disconnected
                     ? _catalogState.Catalog is null ? "Игра отключена; каталога нет" : "Игра отключена; показан офлайн-кэш"
                     : capabilities.SupportsCapability("catalog_identity")
-                        ? $"{EngineProfileLabel(capabilities.Profile)} · проверка сохранённого каталога…"
+                        ? $"{GameStatusPresentation.EngineLabel(capabilities)} · проверка сохранённого каталога…"
                         : _catalogState.Catalog is null
-                            ? $"{EngineProfileLabel(capabilities.Profile)} · нажмите ↻, чтобы загрузить каталог"
-                            : $"{EngineProfileLabel(capabilities.Profile)} · показан кэш; нажмите ↻ для обновления"
+                            ? $"{GameStatusPresentation.EngineLabel(capabilities)} · нажмите ↻, чтобы загрузить каталог"
+                            : $"{GameStatusPresentation.EngineLabel(capabilities)} · показан кэш; нажмите ↻ для обновления"
             };
             CatalogStateChanged?.Invoke(_catalogState);
         };
@@ -908,7 +908,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
                     null,
                     false,
                     gameConnected
-                        ? $"{EngineProfileLabel(_gameServer.Capabilities.Profile)} · нажмите ↻, чтобы загрузить каталог"
+                        ? $"{GameStatusPresentation.EngineLabel(_gameServer.Capabilities)} · нажмите ↻, чтобы загрузить каталог"
                         : "Игра отключена; для выбранной установки каталога нет");
             }
             else
@@ -921,7 +921,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
                     effectiveCatalog,
                     false,
                     gameConnected
-                        ? $"{EngineProfileLabel(_gameServer.Capabilities.Profile)} · показан кэш; проверка ревизии…"
+                        ? $"{GameStatusPresentation.EngineLabel(_gameServer.Capabilities)} · показан кэш; проверка ревизии…"
                         : $"Офлайн-кэш · {snapshot.Entries.Count} секций · {cached.CachedAt:dd.MM.yyyy HH:mm}");
             }
             CatalogStateChanged?.Invoke(_catalogState);
@@ -962,7 +962,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
             {
                 IsLive = false,
                 Capabilities = _gameServer.Capabilities,
-                Status = $"{EngineProfileLabel(_gameServer.Capabilities.Profile)} · загрузка каталога по запросу…"
+                Status = $"{GameStatusPresentation.EngineLabel(_gameServer.Capabilities)} · загрузка каталога по запросу…"
             };
             CatalogStateChanged?.Invoke(_catalogState);
             SettingsChanged?.Invoke();
@@ -1825,7 +1825,7 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
                 _gameServer.Capabilities,
                 effectiveCatalog,
                 true,
-                $"{EngineProfileLabel(_gameServer.Capabilities.Profile)} · {snapshot.Entries.Count} секций · ревизия {snapshot.Revision}");
+                $"{GameStatusPresentation.EngineLabel(_gameServer.Capabilities)} · {snapshot.Entries.Count} секций · ревизия {snapshot.Revision}");
             if (!string.IsNullOrWhiteSpace(Settings.GamePath))
             {
                 await _catalogCacheStore.SaveAsync(
@@ -1870,8 +1870,8 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
                 IsLive = false,
                 Capabilities = _gameServer.Capabilities,
                 Status = cachedCatalog is null
-                    ? $"{EngineProfileLabel(_gameServer.Capabilities.Profile)} · каталог не загружен; нажмите ↻"
-                    : $"{EngineProfileLabel(_gameServer.Capabilities.Profile)} · каталог игры изменился; нажмите ↻ для обновления"
+                    ? $"{GameStatusPresentation.EngineLabel(_gameServer.Capabilities)} · каталог не загружен; нажмите ↻"
+                    : $"{GameStatusPresentation.EngineLabel(_gameServer.Capabilities)} · каталог игры изменился; нажмите ↻ для обновления"
             };
             CatalogStateChanged?.Invoke(_catalogState);
             SettingsChanged?.Invoke();
@@ -2030,14 +2030,6 @@ public sealed partial class BridgeRuntime : IAsyncDisposable
         }
         return CatalogValidation.Validate(materialized);
     }
-
-    private static string EngineProfileLabel(EngineProfile profile) => profile switch
-    {
-        EngineProfile.Anomaly153Vanilla => "Anomaly 1.5.3 vanilla",
-        EngineProfile.XRayMonolithStandard => "xray-monolith standard",
-        EngineProfile.XRayMonolithMtTest => "xray-monolith MT-TEST",
-        _ => "Неизвестный совместимый движок"
-    };
 
     private IReadOnlyList<string> LoadExtensions()
     {

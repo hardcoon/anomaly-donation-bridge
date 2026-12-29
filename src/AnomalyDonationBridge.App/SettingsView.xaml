@@ -84,7 +84,7 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Папка игры" Style="{StaticResource SectionTitleStyle}" />
-                                <TextBlock Text="Укажите корневую папку S.T.A.L.K.E.R. Anomaly. Поддерживаются vanilla 1.5.3 и профили xray-monolith standard/MT-TEST."
+                                <TextBlock Text="Укажите корневую папку S.T.A.L.K.E.R. Anomaly. Поддерживаются vanilla 1.5.3 и профили xray-monolith standard, MT и MT-TEST."
                                            Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,13" />
                                 <TextBlock Text="ПУТЬ К ИГРЕ" Style="{StaticResource FieldLabelStyle}" />
                                 <Grid>

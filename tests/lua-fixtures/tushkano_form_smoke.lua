@@ -377,6 +377,11 @@ for _,height in ipairs({10,100,250,300,1000}) do
     start(nil,nil,tostring(height));close_jump(6*math.sqrt(height/100))
     advance(100);close_jump(6*math.sqrt(height/100));stop()
 end
+visual_center_y=0.10;start();advance(16)
+assert(math.abs(level.camera_pos.y-1.0)<0.001,"Low first-frame bounds lowered the centre camera")
+key(DIK_keys.DIK_V);advance(16)
+assert(math.abs(level.camera_pos.y-0.39)<0.001,"Shoulder view moved with the centre camera")
+stop()
 visual_center_y=0.45;start();advance(16);assert(level.camera_pos.y>=1.19 and level.camera_pos.y<=1.21)
 stop();visual_center_y=nil
 display_width,display_height=3440,1440;start();advance(16)
